@@ -67,6 +67,23 @@
 // empty value. A read error such as a closed stdin is returned wrapped. On
 // any error the returned value is the zero value.
 //
+// Cleanup is best effort: if restoring the terminal or disabling bracketed
+// paste fails, the error is ignored. The terminal may already be gone, and a
+// cleanup failure must not turn a collected answer into a failed prompt.
+//
+// # Signals
+//
+// A prompt owns the terminal in raw mode while it blocks. The deferred
+// cleanup runs on a normal return and while a panic unwinds, but not when the
+// process exits, including os.Exit, SIGTERM, SIGINT and SIGKILL. The package
+// installs no signal handler and never exits the process: the application
+// owns its signal policy.
+//
+// An app that may receive SIGTERM or SIGINT should save the terminal state
+// before Run and restore it from its own handler; see the README for an
+// example. SIGKILL cannot be caught. There is no context-aware API yet:
+// Ctrl+C is the only cancellation while a prompt runs.
+//
 // # Concurrency
 //
 // A prompt owns its terminal while it runs, so run one prompt at a time.

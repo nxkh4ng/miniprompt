@@ -69,6 +69,11 @@ func terminalFiles(r io.Reader, w io.Writer) (*os.File, *os.File, bool) {
 
 // liveSession runs wd on a terminal in raw mode and
 // restores the terminal on every exit path.
+//
+// Cleanup is best effort: a terminal that is already gone cannot be restored,
+// and a cleanup failure must not turn a collected answer into a failed prompt.
+// Only the prompt's own error is returned. No signal handler is installed; see
+// the package docs for the app-owned SIGTERM pattern.
 func liveSession[T any](r, w *os.File, wd widget[T]) (T, error) {
 	var zero T
 
@@ -79,6 +84,7 @@ func liveSession[T any](r, w *os.File, wd widget[T]) (T, error) {
 
 	// Raw mode also disables output processing on the same TTY,
 	// so every newline the screen writes is already "\r\n".
+	// Best effort; see the liveSession doc.
 	defer func() {
 		_ = term.Restore(int(r.Fd()), state)
 	}()
@@ -92,6 +98,7 @@ func liveSession[T any](r, w *os.File, wd widget[T]) (T, error) {
 	if _, err := io.WriteString(w, pasteEnable); err != nil {
 		return zero, err
 	}
+	// Best effort; see the liveSession doc.
 	defer func() {
 		_, _ = io.WriteString(w, pasteDisable)
 	}()
