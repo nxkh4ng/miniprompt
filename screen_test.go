@@ -127,6 +127,20 @@ func TestScreenDrawClampsCursorRow(t *testing.T) {
 			want:    "\ra\x1b[K\r\nb\x1b[K\x1b[1A\x1b[2G",
 			wantRow: 0,
 		},
+		{
+			// cursorRow == len(lines) is the footer row; the body has room for
+			// it, so the cursor stops on the last body row instead.
+			name:    "footer row is not body",
+			f:       frame{lines: []string{"a", "b"}, footer: "✗ no", cursorRow: 2, cursorCol: 1},
+			want:    "\ra\x1b[K\r\nb\x1b[K\r\n✗ no\x1b[K\x1b[1A\x1b[2G",
+			wantRow: 1,
+		},
+		{
+			name:    "footer only keeps row zero",
+			f:       frame{footer: "✗ no", cursorRow: 9, cursorCol: 1},
+			want:    "\r✗ no\x1b[K\x1b[2G",
+			wantRow: 0,
+		},
 	}
 
 	for _, tt := range tests {

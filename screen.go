@@ -31,7 +31,11 @@ type screen struct {
 func (s *screen) draw(f frame) error {
 	frameRows := f.rows()
 	blockRows := max(f.rows(), s.height)
-	cursorRow := min(max(f.cursorRow, 0), frameRows-1)
+
+	// The cursor belongs to the body, never the footer. A frame that only has
+	// a footer still has one row, so its cursor row is 0.
+	lastRow := max(len(f.lines)-1, 0)
+	cursorRow := min(max(f.cursorRow, 0), lastRow)
 
 	var sb strings.Builder
 
