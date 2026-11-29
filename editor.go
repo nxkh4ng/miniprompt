@@ -47,6 +47,11 @@ func (e *editor) deleteSelection() bool {
 	return true
 }
 
+// text returns the line as a string.
+func (e *editor) text() string {
+	return string(e.buf)
+}
+
 // insert inserts one rune, replacing the selection.
 func (e *editor) insert(r rune) {
 	e.deleteSelection()
