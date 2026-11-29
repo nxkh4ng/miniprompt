@@ -1,0 +1,53 @@
+// Package miniprompt renders interactive prompts in a terminal.
+//
+// A prompt is a block of rows the package owns while it is open. The block
+// is repainted in place on every key, replaced by one final line on submit,
+// and left as-is on cancel; rows above it, the user's earlier output, are
+// never touched, so a session of prompts reads like a form printed into the
+// transcript.
+//
+// The package has two layers. The engine — decoder, editor, width, render,
+// screen, driver, terminal — is shared by every prompt and never names one.
+// Widgets own the prompt state and live one per file: input.go, select.go,
+// confirm.go and multi_select.go. Widget-specific errors, such as a select
+// without options, are defined next to their widget, not in errors.go.
+//
+// # The widget contract
+//
+// run drives a widget through five methods: view, handle, submit, final
+// and glyphs. Every widget must hold:
+//
+//   - view describes the current state and must not mutate the widget.
+//     Scrolling and other state changes happen in handle.
+//
+//   - Every element of lines fits the given cols cells; a widget cuts its
+//     own content with cut, because only it knows what to drop.
+//
+//   - cursorRow indexes lines, never the footer. The screen clamps it,
+//     but a widget that relies on the clamp has a bug.
+//
+//   - footer is one plain-text row, already flattened to one line. The
+//     engine cuts it to cols-1 so it cannot trigger a deferred wrap.
+//
+// # Glyphs
+//
+// Glyphs are the leading symbols of the three states every prompt shares:
+// pending, done and fail. An empty field draws the default ("?", "✓",
+// "✗"); a single space hides the symbol; anything else is drawn followed
+// by one space. Glyphs never covers a widget's own symbols: a select's
+// pointer and a multi-select's checkbox are fields of those widgets,
+// because they describe content, not prompt state.
+//
+// # Errors
+//
+// Ctrl+C clears the block and returns ErrCanceled. If either stream is
+// not a terminal the prompt returns ErrNotTerminal: prompts are live and
+// there is no pipe fallback, so scripts and CI fail loudly instead of
+// receiving a silent empty value. A read error such as a closed stdin is
+// returned wrapped. On any error the returned value is the zero value.
+//
+// # Concurrency
+//
+// A prompt owns its terminal while it runs, so run one prompt at a time.
+// The engine is single-goroutine and holds no global state.
+package miniprompt
