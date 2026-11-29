@@ -74,18 +74,25 @@ func (r *recorder) waitFor(t *testing.T, sub string) {
 // ptySession drives one Input through a real terminal.
 type ptySession struct {
 	t      *testing.T
-	master *os.File
+	master *os.File // the test writes input here
+	slave  *os.File // the terminal the prompt uses
 	out    *recorder
 	done   chan struct{}
 	value  string
 	err    error
 }
 
-// startInput runs in on a fresh PTY. The prompt owns the slave and the test
-// drives the master, the same split a terminal has between a program and the
-// user. RunWith only accepts terminals, so this is the smallest harness that
-// reaches liveSession and its raw-mode and paste handling.
-func startInput(t *testing.T, in Input) *ptySession {
+// ptyFiles is the set of files one session uses.
+type ptyFiles struct {
+	inMaster  *os.File
+	inSlave   *os.File
+	outMaster *os.File
+	outSlave  *os.File
+}
+
+// openPTYPair opens one terminal and closes both ends when the test ends, so a
+// failure before startSession cannot leak descriptors.
+func openPTYPair(t *testing.T) (master, slave *os.File) {
 	t.Helper()
 
 	master, slave, err := pty.Open()
@@ -93,34 +100,86 @@ func startInput(t *testing.T, in Input) *ptySession {
 		t.Skipf("pty unavailable: %v", err)
 	}
 
+	t.Cleanup(func() {
+		_ = master.Close()
+		_ = slave.Close()
+	})
+
+	return master, slave
+}
+
+// startInput runs in on one fresh PTY. The prompt owns the slave and the test
+// drives the master, the same split a terminal has between a program and the
+// user. RunWith only accepts terminals, so this is the smallest harness that
+// reaches liveSession and its raw-mode and paste handling.
+func startInput(t *testing.T, in Input) *ptySession {
+	t.Helper()
+
+	master, slave := openPTYPair(t)
+	return startSession(t, in, ptyFiles{
+		inMaster:  master,
+		inSlave:   slave,
+		outMaster: master,
+		outSlave:  slave,
+	})
+}
+
+// startSplitInput runs in with separate input and output terminals, so a test
+// can hang up the input side (a read error) while still reading the output
+// side. That is the only way to see pasteDisable after a hangup.
+func startSplitInput(t *testing.T, in Input) *ptySession {
+	t.Helper()
+
+	inMaster, inSlave := openPTYPair(t)
+	outMaster, outSlave := openPTYPair(t)
+	return startSession(t, in, ptyFiles{
+		inMaster:  inMaster,
+		inSlave:   inSlave,
+		outMaster: outMaster,
+		outSlave:  outSlave,
+	})
+}
+
+// startSession runs in on opened terminals. For a single PTY the input and
+// output pairs are the same files.
+func startSession(t *testing.T, in Input, f ptyFiles) *ptySession {
+	t.Helper()
+
 	// A fixed size makes the render deterministic and exercises the real
 	// terminalWidth path instead of the 80-column fallback.
-	if err := pty.Setsize(master, &pty.Winsize{Rows: 24, Cols: 80}); err != nil {
+	if err := pty.Setsize(f.outMaster, &pty.Winsize{Rows: 24, Cols: 80}); err != nil {
 		t.Fatalf("setsize: %v", err)
 	}
 
-	s := &ptySession{t: t, master: master, out: newRecorder(), done: make(chan struct{})}
+	s := &ptySession{
+		t:      t,
+		master: f.inMaster,
+		slave:  f.inSlave,
+		out:    newRecorder(),
+		done:   make(chan struct{}),
+	}
 
 	go func() {
 		defer close(s.done)
-		s.value, s.err = in.RunWith(slave, slave)
+		s.value, s.err = in.RunWith(f.inSlave, f.outSlave)
 	}()
 
-	// Drain the master for the whole test, or the prompt blocks once the
+	// Drain the output for the whole test, or the prompt blocks once the
 	// terminal output buffer fills.
 	readerDone := make(chan struct{})
 	go func() {
 		defer close(readerDone)
-		_, _ = io.Copy(s.out, master)
+		_, _ = io.Copy(s.out, f.outMaster)
 	}()
 
 	t.Cleanup(func() {
-		// Close both ends so a blocked read on either side returns: closing
-		// the master hangs up the slave, and closing the slave hangs up the
-		// master. Without the second close, io.Copy can stay blocked on the
-		// master after the prompt already returned.
-		_ = master.Close()
-		_ = slave.Close()
+		// Close every end so a blocked read on either side returns: closing a
+		// master hangs up its slave, and closing a slave hangs up its master.
+		// Without both, io.Copy can stay blocked after the prompt returned.
+		_ = f.inMaster.Close()
+		_ = f.inSlave.Close()
+		_ = f.outMaster.Close()
+		_ = f.outSlave.Close()
 
 		select {
 		case <-readerDone:
@@ -211,4 +270,34 @@ func TestInputPTYCancel(t *testing.T) {
 	if !errors.Is(s.err, ErrCanceled) {
 		t.Fatalf("err = %v; want ErrCanceled", s.err)
 	}
+
+	s.out.waitFor(t, pasteEnable)
+	s.out.waitFor(t, pasteDisable)
+}
+
+// TestInputPTYReadError pins the read-error path: hanging up the input
+// terminal makes the prompt return the wrapped read error and still disables
+// paste. Input and output are separate PTYs so the output side survives the
+// hangup.
+func TestInputPTYReadError(t *testing.T) {
+	s := startSplitInput(t, Input{Label: "Name"})
+
+	// The first frame proves raw mode is on and pasteEnable was sent.
+	s.out.waitFor(t, pasteEnable)
+
+	if err := s.master.Close(); err != nil {
+		t.Fatalf("close input master: %v", err)
+	}
+
+	s.waitDone()
+
+	if s.err == nil || errors.Is(s.err, ErrCanceled) {
+		t.Fatalf("err = %v; want a read error", s.err)
+	}
+
+	if !strings.Contains(s.err.Error(), "read input") {
+		t.Fatalf("err = %v; want the read-input wrapper", s.err)
+	}
+
+	s.out.waitFor(t, pasteDisable)
 }
