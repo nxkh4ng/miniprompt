@@ -2,6 +2,7 @@ package miniprompt
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -81,22 +82,51 @@ func TestFailText(t *testing.T) {
 		name string
 		g    Glyphs
 		msg  string
-		cols int
 		want string
 	}{
-		{"default", Glyphs{}, "too short", 40, "✗ too short"},
-		{"hidden", Glyphs{Fail: " "}, "too short", 40, "too short"},
-		{"custom", Glyphs{Fail: "[x]"}, "no", 40, "[x] no"},
-		{"newline flattened", Glyphs{}, "a\nb\r\nc", 40, "✗ a b  c"},
-		{"cut to width", Glyphs{}, "abcdef", 4, "✗ ab"},
-		{"zero width", Glyphs{}, "no", 0, ""},
+		{"default", Glyphs{}, "too short", "✗ too short"},
+		{"hidden", Glyphs{Fail: " "}, "too short", "too short"},
+		{"custom", Glyphs{Fail: "[x]"}, "no", "[x] no"},
+		{"newline flattened", Glyphs{}, "a\nb\r\nc", "✗ a b  c"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := failText(tt.g, errors.New(tt.msg), tt.cols)
+			got := failText(tt.g, errors.New(tt.msg))
 			if got != tt.want {
 				t.Fatalf("failText() = %q; want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPrepareFrame(t *testing.T) {
+	tests := []struct {
+		name   string
+		footer string
+		cols   int
+		want   string
+	}{
+		{"empty", "", 80, ""},
+		{"fits", "✗ short", 80, "✗ short"},
+		{"exact width", "abcd", 5, "abcd"},
+		{"cut to width", "abcdef", 5, "abcd"},
+		{"200 chars", strings.Repeat("a", 200), 80, strings.Repeat("a", 79)},
+		{"newline flattened", "a\nb", 80, "a b"},
+		{"tab flattened", "a\tb", 80, "a b"},
+		{"wide runes cut by cells", strings.Repeat("界", 50), 80, strings.Repeat("界", 39)},
+		{"narrower than one cell", "no", 1, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := prepareFrame(frame{footer: tt.footer}, tt.cols)
+			if f.footer != tt.want {
+				t.Fatalf("footer = %q; want %q", f.footer, tt.want)
+			}
+
+			if w := displayWidth(f.footer); w > max(tt.cols-1, 0) {
+				t.Fatalf("footer width = %d; want <= %d", w, tt.cols-1)
 			}
 		})
 	}

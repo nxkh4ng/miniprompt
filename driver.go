@@ -63,7 +63,7 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 	dec := &decoder{}
 
 	cols := terminalWidth(w)
-	if err := scr.draw(wd.view(cols)); err != nil {
+	if err := scr.draw(prepareFrame(wd.view(cols), cols)); err != nil {
 		return zero, err
 	}
 
@@ -90,13 +90,13 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 					// with the rejection as the footer.
 					cols = terminalWidth(w)
 					f := wd.view(cols)
+					f.footer = failText(wd.glyphs(), verr)
 
-					// cols-1 leaves the last cell empty so the footer cannot
-					// trigger a deferred wrap
-					// The prompt stays open after a rejected submit
-					f.footer = failText(wd.glyphs(), verr, cols-1)
-
-					if err := scr.draw(f); err != nil {
+					// prepareFrame flattens and cuts the footer to cols-1,
+					// leaving the last cell empty so it cannot trigger a
+					// deferred wrap. The prompt stays open after a rejected
+					// submit.
+					if err := scr.draw(prepareFrame(f, cols)); err != nil {
 						return zero, err
 					}
 
@@ -110,7 +110,7 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 			}
 
 			cols = terminalWidth(w)
-			if err := scr.draw(wd.view(cols)); err != nil {
+			if err := scr.draw(prepareFrame(wd.view(cols), cols)); err != nil {
 				return zero, err
 			}
 		}

@@ -25,7 +25,8 @@ type Glyphs struct {
 //
 // lines holds one entry per row and may contain ANSI styling. cursorRow and
 // cursorCol are 0-based: cursorRow indexes lines, cursorCol is a cell in that
-// row. footer, when not empty, is drawn on one plain-text row below lines.
+// row. footer, when not empty, is drawn on one plain-text row below lines;
+// prepareFrame flattens and cuts it to width.
 type frame struct {
 	lines     []string
 	cursorRow int
@@ -41,6 +42,17 @@ func (f frame) rows() int {
 	}
 
 	return max(n, 1)
+}
+
+// prepareFrame returns f ready to draw: its footer is flattened to one line
+// and cut to cols-1 cells. That keeps a widget footer from triggering a
+// deferred wrap or adding a row, which would shift the rest of the block.
+//
+// It is the single place a footer is prepared, so the initial draw, every
+// redraw and a rejected submit all cut the footer exactly once.
+func prepareFrame(f frame, cols int) frame {
+	f.footer = cut(oneLine(f.footer), cols-1)
+	return f
 }
 
 // headerText renders the first line shared by every prompt:
@@ -59,11 +71,10 @@ func doneText(g Glyphs, label, value string) string {
 
 // failText renders the footer for a rejected submit.
 //
-// The message is flattened to one line and cut to cols cells, so a validator
-// returning a multi-line message cannot break the block layout.
-func failText(g Glyphs, err error, cols int) string {
-	s := glyphText(g.Fail, "✗") + oneLine(err.Error())
-	return cut(s, cols)
+// The message is flattened to one line; prepareFrame cuts it to the terminal
+// width, so a validator returning a multi-line message cannot break the block.
+func failText(g Glyphs, err error) string {
+	return glyphText(g.Fail, "✗") + oneLine(err.Error())
 }
 
 // oneLine replaces control runes with spaces so a message containing

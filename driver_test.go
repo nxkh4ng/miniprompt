@@ -12,6 +12,7 @@ import (
 // fakeWidget returns a queued action per event.
 type fakeWidget struct {
 	lines   []string
+	footer  string
 	row     int
 	col     int
 	actions []action
@@ -23,7 +24,7 @@ type fakeWidget struct {
 }
 
 func (f *fakeWidget) view(int) frame {
-	return frame{lines: f.lines, cursorRow: f.row, cursorCol: f.col}
+	return frame{lines: f.lines, footer: f.footer, cursorRow: f.row, cursorCol: f.col}
 }
 
 func (f *fakeWidget) handle(ev event) action {
@@ -112,6 +113,73 @@ func TestRunFailFooterUsesGlyphs(t *testing.T) {
 
 	if !strings.Contains(out.String(), "\r\n! no\x1b[K") {
 		t.Fatalf("out = %q; want footer \"! no\"", out.String())
+	}
+}
+
+// TestRunPreparesWidgetFooter pins that a footer a widget sets in view is
+// flattened to one line and cut to cols-1 before drawing, so a long or
+// multi-line footer cannot wrap and shift the block.
+func TestRunPreparesWidgetFooter(t *testing.T) {
+	tests := []struct {
+		name   string
+		footer string
+	}{
+		{"long footer", strings.Repeat("x", 200)},
+		{"multiline footer", "a\nb\nc"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeWidget{
+				lines:   []string{"? Name"},
+				footer:  tt.footer,
+				actions: []action{actCancel},
+			}
+
+			vt := &virtualTerm{}
+			_, err := run(f, strings.NewReader("\x03"), vt)
+			if !errors.Is(err, ErrCanceled) {
+				t.Fatalf("err = %v; want ErrCanceled", err)
+			}
+
+			grid := vt.grid()
+
+			// One body row plus one footer row: the footer never adds a row.
+			if len(grid) != 2 {
+				t.Fatalf("grid = %q; want 2 rows", grid)
+			}
+
+			// cols is defaultCols for a non-terminal writer. The footer leaves
+			// the last cell empty so it cannot trigger a deferred wrap.
+			if w := displayWidth(grid[1]); w > defaultCols-1 {
+				t.Fatalf("footer width = %d; want <= %d", w, defaultCols-1)
+			}
+		})
+	}
+}
+
+// TestRunFailFooterCut pins that a long validation message is still cut to
+// cols-1 now that failText leaves the cut to prepareFrame.
+func TestRunFailFooterCut(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actSubmit, actCancel},
+		verr:    errors.New(strings.Repeat("e", 200)),
+	}
+
+	vt := &virtualTerm{}
+	_, err := run(f, strings.NewReader("\r\x03"), vt)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	grid := vt.grid()
+	if len(grid) != 2 {
+		t.Fatalf("grid = %q; want 2 rows", grid)
+	}
+
+	if w := displayWidth(grid[1]); w > defaultCols-1 {
+		t.Fatalf("footer width = %d; want <= %d", w, defaultCols-1)
 	}
 }
 
