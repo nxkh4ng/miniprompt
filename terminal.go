@@ -17,6 +17,13 @@ import (
 // defaultCols is the width assumed when the output is not a terminal.
 const defaultCols = 80
 
+// pasteEnable and pasteDisable turn bracketed paste on and off,
+// so a pasted newline arrives as one evPaste instead of submitting the prompt.
+const (
+	pasteEnable  = ansiCSI + "?2004h"
+	pasteDisable = ansiCSI + "?2004l"
+)
+
 // terminalWidth reports the output width in cells,
 // or defaultCols when w is not a terminal or its size cannot be read.
 func terminalWidth(w io.Writer) int {
@@ -47,4 +54,36 @@ func terminalFiles(r io.Reader, w io.Writer) (*os.File, *os.File, bool) {
 	}
 
 	return rf, wf, true
+}
+
+// liveSession runs wd on a terminal in raw mode and
+// restores the terminal on every exit path.
+func liveSession[T any](r, w *os.File, wd widget[T]) (T, error) {
+	var zero T
+
+	state, err := term.MakeRaw(int(r.Fd()))
+	if err != nil {
+		return zero, err
+	}
+
+	// Raw mode also disables output processing on the same TTY,
+	// so every newline the screen writes is already "\r\n".
+	defer func() {
+		_ = term.Restore(int(r.Fd()), state)
+	}()
+
+	restoreVT, err := enableVT(w)
+	if err != nil {
+		return zero, err
+	}
+	defer restoreVT()
+
+	if _, err := io.WriteString(w, pasteEnable); err != nil {
+		return zero, err
+	}
+	defer func() {
+		_, _ = io.WriteString(w, pasteDisable)
+	}()
+
+	return run(wd, r, w)
 }

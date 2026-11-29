@@ -1,0 +1,180 @@
+package miniprompt
+
+import (
+	"io"
+	"os"
+	"strings"
+)
+
+type Input struct {
+	// Glyphs customise the pending, done and fail symbols.
+	Glyphs Glyphs
+
+	// Label is shown after the pending glyph.
+	Label string
+
+	// Placeholder is a dim hint shown while the line is empty.
+	Placeholder string
+
+	// Validate, when set, is called on submit. Returning an error keeps
+	// the prompt open and shows the message under it.
+	Validate func(string) error
+}
+
+// Run prompts on os.Stdin and os.Stdout.
+func (in Input) Run() (string, error) {
+	return in.RunWith(os.Stdin, os.Stdout)
+}
+
+// RunWith runs the prompt on r and w.
+//
+// Both streams must be terminals: a prompt is a live, full-duplex session
+// and there is no pipe fallback, so scripts and CI get ErrNotTerminal
+// instead of a silent empty value.
+func (in Input) RunWith(r io.Reader, w io.Writer) (string, error) {
+	rf, wf, ok := terminalFiles(r, w)
+	if !ok {
+		return "", ErrNotTerminal
+	}
+
+	return liveSession(rf, wf, newInputWidget(in))
+}
+
+// inputWidget adapts Input to the widget interface the driver runs.
+type inputWidget struct {
+	in Input
+	ed editor
+}
+
+func newInputWidget(in Input) *inputWidget {
+	return &inputWidget{in: in}
+}
+
+func (w *inputWidget) view(cols int) frame {
+	e := &w.ed
+	header := headerText(w.in.Glyphs, w.in.Label) + " "
+	prefix := displayWidth(header)
+
+	// A terminal narrower than the header keeps one editing cell anyway;
+	// no real terminal is that small.
+	avail := max(cols-prefix, 1)
+
+	if len(e.buf) == 0 {
+		if w.in.Placeholder != "" {
+			header += sgrDim + cut(w.in.Placeholder, avail) + sgrReset
+		}
+		return frame{lines: []string{header}, cursorCol: prefix}
+	}
+
+	var sb strings.Builder
+	sb.WriteString(header)
+
+	lo, hi := clipWindow(e.buf, e.cursor, avail)
+	start, end, ok := e.selection()
+
+	if s, t := min(max(start, lo), hi), min(max(end, lo), hi); ok && s < t {
+		sb.WriteString(string(e.buf[lo:s]))
+		sb.WriteString(sgrReverse)
+		sb.WriteString(string(e.buf[s:t]))
+		sb.WriteString(sgrReset)
+		sb.WriteString(string(e.buf[t:hi]))
+	} else {
+		sb.WriteString(string(e.buf[lo:hi]))
+	}
+
+	return frame{
+		lines:     []string{sb.String()},
+		cursorRow: 0,
+		cursorCol: prefix + displayWidth(string(e.buf[lo:e.cursor])),
+	}
+}
+
+// clipWindow returns the buffer range [lo,hi) that fits avail cells while
+// keeping the cursor on screen. The window always leaves one cell after
+// the cursor, so the cursor never sits in the terminal's last column.
+func clipWindow(buf []rune, cursor, avail int) (lo, hi int) {
+	// Walk back from the cursor until avail-1 cells are used
+	w := 0
+	lo = cursor
+	for lo > 0 {
+		rw := runeWidth(buf[lo-1])
+		if w+rw > avail-1 {
+			break
+		}
+		w += rw
+		lo--
+	}
+
+	// Extend forward from the cursor while everything fits.
+	w = displayWidth(string(buf[lo:cursor]))
+	hi = cursor
+	for hi < len(buf) {
+		rw := runeWidth(buf[hi])
+		if w+rw > avail {
+			break
+		}
+		w += rw
+		hi++
+	}
+
+	return lo, hi
+}
+
+func (w *inputWidget) handle(ev event) action {
+	switch ev.kind {
+	case evRune:
+		w.ed.insert(ev.r)
+	case evPaste:
+		w.ed.insertText(ev.text)
+	case evBackspace:
+		w.ed.backspace()
+	case evDelete:
+		w.ed.delete()
+	case evLeft:
+		w.ed.left()
+	case evRight:
+		w.ed.right()
+	case evHome:
+		w.ed.home()
+	case evEnd:
+		w.ed.end()
+	case evWordLeft:
+		w.ed.wordLeft()
+	case evWordRight:
+		w.ed.wordRight()
+	case evKillWordLeft:
+		w.ed.killWordLeft()
+	case evKillWordRight:
+		w.ed.killWordRight()
+	case evSelectAll:
+		w.ed.selectAll()
+	case evEnter:
+		return actSubmit
+	case evInterrupt:
+		return actCancel
+	}
+
+	return actRedraw
+}
+
+func (w *inputWidget) submit() (string, error) {
+	v := w.ed.text()
+	return v, w.in.check(v)
+}
+
+func (w *inputWidget) final(v string) []string {
+	return []string{doneText(w.in.Glyphs, w.in.Label, v)}
+}
+
+func (w *inputWidget) glyphs() Glyphs {
+	return w.in.Glyphs
+}
+
+// check runs the optional validator.
+func (in Input) check(value string) error {
+	if in.Validate == nil {
+		return nil
+	}
+
+	return in.Validate(value)
+}

@@ -507,6 +507,77 @@ func TestDecoderRuneInvariant(t *testing.T) {
 	}
 }
 
+func TestDecodePaste(t *testing.T) {
+	tests := []struct {
+		name  string
+		chunk string
+		want  string
+	}{
+		{"whole paste", pasteStart + "ab c" + pasteEnd, "ab c"},
+		{"newline flattened", pasteStart + "a\r\nb" + pasteEnd, "a  b"},
+		{"tab flattened", pasteStart + "a\tb" + pasteEnd, "a b"},
+		{"empty paste", pasteStart + pasteEnd, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := &decoder{}
+
+			events := d.decode([]byte(tt.chunk))
+			if len(events) != 1 || events[0].kind != evPaste || events[0].text != tt.want {
+				t.Fatalf("events = %#v; want one evPaste %q", events, tt.want)
+			}
+
+			if len(d.pending) != 0 || d.pasting {
+				t.Fatalf("state = %q, pasting=%v; want drained", d.pending, d.pasting)
+			}
+		})
+	}
+}
+
+func TestDecodePasteAcrossChunks(t *testing.T) {
+	d := &decoder{}
+
+	// The start marker, the text and the first half of the end marker
+	// each arrive in separate reads.
+	for _, chunk := range []string{pasteStart, "ab", "\x1b[2"} {
+		if got := d.decode([]byte(chunk)); len(got) != 0 {
+			t.Fatalf("chunk %q = %#v; want no events yet", chunk, got)
+		}
+	}
+
+	got := d.decode([]byte("01~"))
+	if len(got) != 1 || got[0].kind != evPaste || got[0].text != "ab" {
+		t.Fatalf("events = %#v; want one evPaste %q", got, "ab")
+	}
+}
+
+func TestDecodePasteEndWithoutStart(t *testing.T) {
+	d := &decoder{}
+
+	events := d.decode([]byte(pasteEnd + "x"))
+	if len(events) != 2 || events[0].kind != evUnknown || events[1].kind != evRune {
+		t.Fatalf("events = %#v; want unknown then rune", events)
+	}
+}
+
+func TestDecoderFlushReleasesOpenPaste(t *testing.T) {
+	d := &decoder{}
+
+	if got := d.decode([]byte(pasteStart + "ab")); len(got) != 0 {
+		t.Fatalf("decode = %#v; want none until the end marker", got)
+	}
+
+	got := d.flush()
+	if len(got) != 1 || got[0].kind != evPaste || got[0].text != "ab" {
+		t.Fatalf("flush = %#v; want one evPaste %q", got, "ab")
+	}
+
+	if got := d.flush(); len(got) != 0 {
+		t.Fatalf("second flush = %#v; want none", got)
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	for _, seed := range []string{
 		"",
