@@ -244,7 +244,7 @@ func TestScreenClear(t *testing.T) {
 
 // TestScreenWriteError pins that a failing writer is reported, not swallowed.
 func TestScreenWriteError(t *testing.T) {
-	s := &screen{w: errWriter{}}
+	s := &screen{w: errWriter{err: errors.New("write failed")}}
 
 	if err := s.draw(frame{lines: []string{"a"}}); err == nil {
 		t.Fatal("draw: err = nil; want write error")
@@ -259,9 +259,9 @@ func TestScreenWriteError(t *testing.T) {
 	}
 }
 
-type errWriter struct{}
+type errWriter struct{ err error }
 
-func (errWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+func (w errWriter) Write([]byte) (int, error) { return 0, w.err }
 
 // TestScreenRepaintsMultiLineInPlace guards the invariant that a repaint
 // starts at the first row of the block, not at the cursor row of the

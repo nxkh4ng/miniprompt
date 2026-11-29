@@ -1,0 +1,204 @@
+package miniprompt
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"testing/iotest"
+)
+
+// fakeWidget returns a queued action per event.
+type fakeWidget struct {
+	lines   []string
+	row     int
+	col     int
+	actions []action
+	value   string
+	verr    error
+	done    []string
+	g       Glyphs
+	seen    []eventKind
+}
+
+func (f *fakeWidget) view(int) frame {
+	return frame{lines: f.lines, cursorRow: f.row, cursorCol: f.col}
+}
+
+func (f *fakeWidget) handle(ev event) action {
+	f.seen = append(f.seen, ev.kind)
+
+	if len(f.actions) == 0 {
+		return actRedraw
+	}
+
+	a := f.actions[0]
+	f.actions = f.actions[1:]
+
+	return a
+}
+
+// submit returns verr once, so a retry can succeed.
+func (f *fakeWidget) submit() (string, error) {
+	err := f.verr
+	f.verr = nil
+
+	return f.value, err
+}
+
+func (f *fakeWidget) final(string) []string { return f.done }
+
+func (f *fakeWidget) glyphs() Glyphs { return f.g }
+
+func TestRunSubmit(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actRedraw, actSubmit},
+		value:   "Alice",
+		done:    []string{"✓ Name Alice"},
+	}
+
+	var out strings.Builder
+	got, err := run(f, strings.NewReader("a\r"), &out)
+	if err != nil || got != "Alice" {
+		t.Fatalf("run = %q, %v; want Alice, nil", got, err)
+	}
+
+	if !strings.HasSuffix(out.String(), "\r✓ Name Alice\x1b[K\r\n") {
+		t.Fatalf("out = %q; want final block", out.String())
+	}
+}
+
+func TestRunRetryThenSubmit(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actSubmit, actSubmit},
+		value:   "x",
+		verr:    errors.New("too short"),
+		done:    []string{"✓ x"},
+	}
+
+	var out strings.Builder
+	got, err := run(f, strings.NewReader("\r\r"), &out)
+	if err != nil || got != "x" {
+		t.Fatalf("run = %q, %v; want x, nil", got, err)
+	}
+
+	// The engine builds the footer from glyphs, so the default is "✗ ".
+	if !strings.Contains(out.String(), "\r? Name\x1b[K\r\n✗ too short\x1b[K\x1b[1A\x1b[1G") {
+		t.Fatalf("out = %q; want the error row", out.String())
+	}
+
+	if !strings.HasSuffix(out.String(), "\r✓ x\x1b[K\r\n\x1b[K") {
+		t.Fatalf("out = %q; want the error row erased", out.String())
+	}
+}
+
+// TestRunFailFooterUsesGlyphs pins that a widget's glyphs reach the footer.
+func TestRunFailFooterUsesGlyphs(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actSubmit, actCancel},
+		verr:    errors.New("no"),
+		g:       Glyphs{Fail: "!"},
+	}
+
+	var out strings.Builder
+	_, err := run(f, strings.NewReader("\r\x03"), &out)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	if !strings.Contains(out.String(), "\r\n! no\x1b[K") {
+		t.Fatalf("out = %q; want footer \"! no\"", out.String())
+	}
+}
+
+func TestRunCancel(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"a", "b"},
+		actions: []action{actCancel},
+	}
+
+	var out strings.Builder
+	_, err := run(f, strings.NewReader("\x03"), &out)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	if !strings.HasSuffix(out.String(), "\r\n\r\n\x1b[K") {
+		t.Fatalf("out = %q; want cancel below the block", out.String())
+	}
+}
+
+func TestRunWriteError(t *testing.T) {
+	boom := errors.New("boom")
+	f := &fakeWidget{lines: []string{"?"}}
+
+	_, err := run(f, strings.NewReader(""), errWriter{err: boom})
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v; want boom", err)
+	}
+}
+
+func TestRunReadError(t *testing.T) {
+	boom := errors.New("boom")
+	f := &fakeWidget{lines: []string{"?"}}
+
+	_, err := run(f, iotest.ErrReader(boom), io.Discard)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v; want boom", err)
+	}
+}
+
+// TestRunWriteErrorInsideLoop pins that a write failure on any redraw,
+// clear or finish exits with that error instead of continuing or dropping it.
+func TestRunWriteErrorInsideLoop(t *testing.T) {
+	tests := []struct {
+		name    string
+		actions []action
+		verr    error
+	}{
+		{"cancel clear fails", []action{actCancel}, nil},
+		{"rejected submit draw fails", []action{actSubmit}, errors.New("no")},
+		{"submit finish fails", []action{actSubmit}, nil},
+		{"redraw fails", []action{actRedraw}, nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			boom := errors.New("boom")
+			f := &fakeWidget{
+				lines:   []string{"?"},
+				actions: tt.actions,
+				value:   "x",
+				verr:    tt.verr,
+			}
+
+			_, err := run(f, strings.NewReader("\r"), failAfter(1, boom))
+			if !errors.Is(err, boom) {
+				t.Fatalf("err = %v; want boom", err)
+			}
+		})
+	}
+}
+
+// writeFunc adapts a function to io.Writer, for writers whose behavior
+// changes from call to call.
+type writeFunc func([]byte) (int, error)
+
+func (f writeFunc) Write(p []byte) (int, error) { return f(p) }
+
+// failAfter returns a writer that succeeds n times, then fails with boom.
+func failAfter(n int, boom error) io.Writer {
+	calls := 0
+
+	return writeFunc(func(p []byte) (int, error) {
+		calls++
+		if calls > n {
+			return 0, boom
+		}
+
+		return len(p), nil
+	})
+}
