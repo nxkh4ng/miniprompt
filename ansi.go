@@ -7,6 +7,9 @@ const (
 
 	csiFinalMin = 0x40
 	csiFinalMax = 0x7e
+
+	// ansiClearLine clears from the cursor to the end of the row.
+	ansiClearLine = ansiCSI + "K"
 )
 
 // isCSIFinal reports whether b may terminate a CSI sequence.
