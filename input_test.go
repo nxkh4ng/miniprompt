@@ -107,7 +107,7 @@ func TestInputView(t *testing.T) {
 				w.handle(event{kind: evRune, r: r})
 			}
 
-			f := w.view(tt.cols)
+			f := w.view(tt.cols, defaultRows)
 			if f.lines[0] != tt.want {
 				t.Fatalf("line = %q; want %q", f.lines[0], tt.want)
 			}
@@ -119,13 +119,23 @@ func TestInputView(t *testing.T) {
 	}
 }
 
+// TestInputViewSmallHeight pins that Input ignores rows: it always draws the
+// same single editing row, even on a short terminal.
+func TestInputViewSmallHeight(t *testing.T) {
+	f := newInputWidget(Input{Label: "Name"}).view(20, 3)
+
+	if len(f.lines) != 1 || f.cursorRow != 0 || f.footer != "" {
+		t.Fatalf("frame = %+v; want one row and no footer", f)
+	}
+}
+
 // TestInputViewCursorMatchesWidth pins that cursorCol is measured on the text
 // actually drawn: once control runes are flattened, an empty line puts the
 // cursor at the end of the rendered header.
 func TestInputViewCursorMatchesWidth(t *testing.T) {
 	for _, label := range []string{"Name", "Na\tme", "a\nb", "\x1b[31mred", "\x00\x7f"} {
 		t.Run(fmt.Sprintf("%q", label), func(t *testing.T) {
-			f := newInputWidget(Input{Label: label}).view(40)
+			f := newInputWidget(Input{Label: label}).view(40, defaultRows)
 
 			if len(f.lines) != 1 {
 				t.Fatalf("lines = %d; want 1", len(f.lines))
@@ -185,7 +195,7 @@ func TestInputViewClipsLongLine(t *testing.T) {
 	w := newInputWidget(Input{Label: "Name"})
 	w.ed.insertText(strings.Repeat("ab", 40)) // 80 cells
 
-	f := w.view(20) // prefix 7, avail 13, window 12
+	f := w.view(20, defaultRows) // prefix 7, avail 13, window 12
 	if dw := displayWidth(f.lines[0]); dw > 20 {
 		t.Fatalf("width = %d; want <= 20", dw)
 	}
@@ -204,7 +214,7 @@ func TestInputViewWindowFollowsCursor(t *testing.T) {
 	w.ed.insertText(strings.Repeat("ab", 40))
 	w.ed.home()
 
-	f := w.view(20)
+	f := w.view(20, defaultRows)
 	if !strings.HasPrefix(strings.TrimPrefix(f.lines[0], "? Name "), "ababab") {
 		t.Fatalf("line = %q; want the head visible", f.lines[0])
 	}
@@ -219,7 +229,7 @@ func TestInputViewSelection(t *testing.T) {
 	w.ed.insertText("Alice")
 	w.handle(event{kind: evSelectAll})
 
-	f := w.view(40)
+	f := w.view(40, defaultRows)
 	want := "? Name " + sgrReverse + "Alice" + sgrReset
 	if f.lines[0] != want {
 		t.Fatalf("line = %q; want %q", f.lines[0], want)
@@ -235,7 +245,7 @@ func TestInputViewSelectionClipped(t *testing.T) {
 	w.ed.insertText(strings.Repeat("ab", 40))
 	w.handle(event{kind: evSelectAll})
 
-	f := w.view(20)
+	f := w.view(20, defaultRows)
 	line := f.lines[0]
 
 	// The window holds 12 cells of the selection, wrapped in one reverse.

@@ -2,15 +2,34 @@ package miniprompt
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
 
-func TestTerminalWidthNotATerminal(t *testing.T) {
+func TestTerminalSizeNotATerminal(t *testing.T) {
 	var buf bytes.Buffer
 
-	if got := terminalWidth(&buf); got != defaultCols {
-		t.Fatalf("terminalWidth(buffer) = %d; want %d", got, defaultCols)
+	cols, rows := terminalSize(&buf)
+	if cols != defaultCols || rows != defaultRows {
+		t.Fatalf("terminalSize(buffer) = %d, %d; want %d, %d",
+			cols, rows, defaultCols, defaultRows)
+	}
+}
+
+func TestTerminalSizeNotTTYFile(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = f.Close()
+	}()
+
+	cols, rows := terminalSize(f)
+	if cols != defaultCols || rows != defaultRows {
+		t.Fatalf("terminalSize(devnull) = %d, %d; want %d, %d",
+			cols, rows, defaultCols, defaultRows)
 	}
 }
 

@@ -108,6 +108,21 @@ func openPTYPair(t *testing.T) (master, slave *os.File) {
 	return master, slave
 }
 
+// TestTerminalSizePTY pins that terminalSize really reads both dimensions from
+// a terminal instead of using the fallback.
+func TestTerminalSizePTY(t *testing.T) {
+	master, slave := openPTYPair(t)
+
+	if err := pty.Setsize(master, &pty.Winsize{Rows: 7, Cols: 33}); err != nil {
+		t.Fatalf("setsize: %v", err)
+	}
+
+	cols, rows := terminalSize(slave)
+	if cols != 33 || rows != 7 {
+		t.Fatalf("terminalSize = %d, %d; want 33, 7", cols, rows)
+	}
+}
+
 // startInput runs in on one fresh PTY. The prompt owns the slave and the test
 // drives the master, the same split a terminal has between a program and the
 // user. RunWith only accepts terminals, so this is the smallest harness that
@@ -146,7 +161,7 @@ func startSession(t *testing.T, in Input, f ptyFiles) *ptySession {
 	t.Helper()
 
 	// A fixed size makes the render deterministic and exercises the real
-	// terminalWidth path instead of the 80-column fallback.
+	// terminalSize path instead of the 80x24 fallback.
 	if err := pty.Setsize(f.outMaster, &pty.Winsize{Rows: 24, Cols: 80}); err != nil {
 		t.Fatalf("setsize: %v", err)
 	}

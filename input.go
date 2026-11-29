@@ -64,7 +64,8 @@ func newInputWidget(in Input) *inputWidget {
 	return &inputWidget{in: in}
 }
 
-func (w *inputWidget) view(cols int) frame {
+// view draws one editing row. Input never paginates, so it ignores rows.
+func (w *inputWidget) view(cols, _ int) frame {
 	e := &w.ed
 	header := headerText(w.in.Glyphs, w.in.Label) + " "
 	prefix := displayWidth(header)

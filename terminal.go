@@ -8,14 +8,18 @@ import (
 )
 
 // This file is the engine's only contact with the operating system:
-// asking the terminal how wide it is, and checking that
+// asking the terminal how big it is, and checking that
 // both streams are terminals.
 //
 // Raw mode and Windows VT switching arrive with the first widget,
 // which is their only caller.
 
-// defaultCols is the width assumed when the output is not a terminal.
-const defaultCols = 80
+// defaultCols and defaultRows are the size assumed when the output is not a
+// terminal or its size cannot be read.
+const (
+	defaultCols = 80
+	defaultRows = 24
+)
 
 // pasteEnable and pasteDisable turn bracketed paste on and off,
 // so a pasted newline arrives as one evPaste instead of submitting the prompt.
@@ -24,20 +28,27 @@ const (
 	pasteDisable = ansiCSI + "?2004l"
 )
 
-// terminalWidth reports the output width in cells,
-// or defaultCols when w is not a terminal or its size cannot be read.
-func terminalWidth(w io.Writer) int {
+// terminalSize reports the output size in cells, falling back per dimension
+// when w is not a terminal or its size cannot be read.
+func terminalSize(w io.Writer) (cols, rows int) {
 	f, ok := w.(*os.File)
 	if !ok {
-		return defaultCols
+		return defaultCols, defaultRows
 	}
 
-	cols, _, err := term.GetSize(int(f.Fd()))
-	if err != nil || cols <= 0 {
-		return defaultCols
+	cols, rows, err := term.GetSize(int(f.Fd()))
+	if err != nil {
+		return defaultCols, defaultRows
 	}
 
-	return cols
+	if cols <= 0 {
+		cols = defaultCols
+	}
+	if rows <= 0 {
+		rows = defaultRows
+	}
+
+	return cols, rows
 }
 
 // terminalFiles reports whether r and w are both terminals,

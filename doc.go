@@ -20,8 +20,13 @@
 //   - view describes the current state and must not mutate the widget.
 //     Scrolling and other state changes happen in handle.
 //
-//   - Every element of lines fits the given cols cells; a widget cuts its
-//     own content with cut, because only it knows what to drop.
+//   - view receives cols and rows, the terminal size in cells. Every element
+//     of lines fits cols cells; a widget cuts its own content with cut,
+//     because only it knows what to drop.
+//
+//   - len(lines)+footer must be at most rows-1, so the block never scrolls the
+//     terminal. Input is one row and ignores rows; a paginated widget uses
+//     rows to keep its block on screen.
 //
 //   - cursorRow indexes lines, never the footer. The screen clamps it,
 //     but a widget that relies on the clamp has a bug.

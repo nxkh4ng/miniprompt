@@ -21,9 +21,11 @@ type fakeWidget struct {
 	done    []string
 	g       Glyphs
 	seen    []eventKind
+	sizes   [][2]int
 }
 
-func (f *fakeWidget) view(int) frame {
+func (f *fakeWidget) view(cols, rows int) frame {
+	f.sizes = append(f.sizes, [2]int{cols, rows})
 	return frame{lines: f.lines, footer: f.footer, cursorRow: f.row, cursorCol: f.col}
 }
 
@@ -68,6 +70,37 @@ func TestRunSubmit(t *testing.T) {
 
 	if !strings.HasSuffix(out.String(), "\r✓ Name Alice\x1b[K\r\n") {
 		t.Fatalf("out = %q; want final block", out.String())
+	}
+}
+
+// TestRunReadsSizeEachEvent pins that run re-reads the terminal size after
+// every event and passes both dimensions to view.
+func TestRunReadsSizeEachEvent(t *testing.T) {
+	sizes := [][2]int{{80, 24}, {20, 3}}
+	calls := 0
+
+	size := func() (int, int) {
+		if calls >= len(sizes) {
+			t.Fatalf("size called %d times; want %d", calls+1, len(sizes))
+		}
+
+		s := sizes[calls]
+		calls++
+		return s[0], s[1]
+	}
+
+	f := &fakeWidget{
+		lines:   []string{"?"},
+		actions: []action{actRedraw, actCancel},
+	}
+
+	_, err := runWithSize(f, strings.NewReader("a\x03"), io.Discard, size)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	if !slices.Equal(f.sizes, sizes) {
+		t.Fatalf("view sizes = %v; want %v", f.sizes, sizes)
 	}
 }
 

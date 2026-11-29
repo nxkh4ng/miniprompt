@@ -32,8 +32,9 @@ const (
 // widgets never refer to each other's type.
 type widget[T any] interface {
 	// view returns the rows to draw.
-	// cols is the terminal width in cells, so a widget can fit long content.
-	view(cols int) frame
+	// cols and rows are the terminal size in cells, so a widget can fit long
+	// content and keep its block on screen.
+	view(cols, rows int) frame
 
 	// handle applies one event and reports what run should do next.
 	handle(ev event) action
@@ -55,6 +56,14 @@ type widget[T any] interface {
 // run is the live path: the caller (liveSession) has already put the terminal
 // in raw mode, which makes Read() return as soon as a key is pressed.
 func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
+	return runWithSize(wd, r, w, func() (int, int) {
+		return terminalSize(w)
+	})
+}
+
+// runWithSize is run with the terminal size injected, so tests can simulate a
+// resize between events without a real terminal.
+func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int, int)) (T, error) {
 	var zero T
 
 	// 256 covers any key sequence a terminal sends in one read
@@ -62,8 +71,8 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 	scr := &screen{w: w}
 	dec := &decoder{}
 
-	cols := terminalWidth(w)
-	if err := scr.draw(prepareFrame(wd.view(cols), cols)); err != nil {
+	cols, rows := size()
+	if err := scr.draw(prepareFrame(wd.view(cols, rows), cols)); err != nil {
 		return zero, err
 	}
 
@@ -86,10 +95,10 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 			case actSubmit:
 				v, verr := wd.submit()
 				if verr != nil {
-					// Re-read the width, then draw the widget's frame
+					// Re-read the size, then draw the widget's frame
 					// with the rejection as the footer.
-					cols = terminalWidth(w)
-					f := wd.view(cols)
+					cols, rows = size()
+					f := wd.view(cols, rows)
 					f.footer = failText(wd.glyphs(), verr)
 
 					// prepareFrame flattens and cuts the footer to cols-1,
@@ -105,15 +114,15 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 
 				// Re-read the width so the transcript is cut to the current
 				// terminal size. The caller still gets the full value.
-				cols = terminalWidth(w)
+				cols, _ = size()
 				if err := scr.finish(prepareFinal(wd.final(v), cols)); err != nil {
 					return zero, err
 				}
 				return v, nil
 			}
 
-			cols = terminalWidth(w)
-			if err := scr.draw(prepareFrame(wd.view(cols), cols)); err != nil {
+			cols, rows = size()
+			if err := scr.draw(prepareFrame(wd.view(cols, rows), cols)); err != nil {
 				return zero, err
 			}
 		}
