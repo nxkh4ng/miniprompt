@@ -56,6 +56,7 @@ Validate: func(s string) error {
 | ---------------------- | ---------------------------------------------------- |
 | Enter                  | submit                                               |
 | Ctrl+C                 | cancel, returns `ErrCanceled`                        |
+| Esc                    | not a cancel key; a lone Esc waits for a sequence    |
 | Left, Right, Home, End | move the cursor                                      |
 | Ctrl+Left, Ctrl+Right  | jump word by word                                    |
 | Backspace, Delete      | delete one rune                                      |
@@ -65,6 +66,10 @@ Validate: func(s string) error {
 
 Home and End also decode the `ESC[1~`, `ESC[4~`, `ESC[7~` and `ESC[8~` variants
 sent by the Linux console, screen, tmux and rxvt.
+
+Esc alone is not a cancel key: ESC only starts an ANSI sequence, and the
+decoder waits for the rest instead of guessing with a timeout. Ctrl+C is the
+cancel key; a widget that wants Esc-to-cancel should use Ctrl+C.
 
 ## Signals
 

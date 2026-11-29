@@ -144,7 +144,8 @@ func (d *decoder) decode(chunk []byte) []event {
 }
 
 // flush releases a paste left open by EOF, so its bytes are not lost.
-// Anything else still pending is dropped, it was not a complete key.
+// Anything else still pending is dropped, including a lone ESC: it was not a
+// complete key.
 func (d *decoder) flush() []event {
 	var events []event
 
@@ -224,6 +225,10 @@ func decodeUTF8(b []byte) (ev event, used int, needMore bool) {
 
 // decodeEscape dispatches sequences that start with ESC.
 // An ESC followed by an ordinary byte is dropped; that byte is decoded next.
+//
+// A lone ESC stays pending: there is no evEsc and no timeout, so Esc is not a
+// cancel key. Ctrl+C is. A timeout would have to live in the reader, because
+// the decoder is pure and cannot interrupt a blocking Read.
 func decodeEscape(b []byte) (ev event, used int, needMore bool) {
 	if len(b) == 1 {
 		return event{}, 0, true

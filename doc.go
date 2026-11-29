@@ -6,8 +6,8 @@
 // the user's earlier output, are never touched, so a session of prompts
 // reads like a form printed into the transcript.
 //
-// The package has two layers. The engine — decoder, editor, width, render,
-// screen, driver, terminal — is shared by every prompt and never names one.
+// The package has two layers. The engine: decoder, editor, width, render,
+// screen, driver, terminal - is shared by every prompt and never names one.
 // Widgets own the prompt state and live one per file: input.go, select.go,
 // confirm.go and multi_select.go. Widget-specific errors, such as a select
 // without options, are defined next to their widget, not in errors.go.
@@ -57,6 +57,13 @@
 // by one space. Glyphs never covers a widget's own symbols: a select's
 // pointer and a multi-select's checkbox are fields of those widgets,
 // because they describe content, not prompt state.
+//
+// # Keys
+//
+// Ctrl+C cancels a prompt and returns ErrCanceled. A lone Esc is not a key:
+// ESC only starts an ANSI sequence, and the decoder waits for the rest rather
+// than guessing with a timeout. Widgets that want Esc-to-cancel should use
+// Ctrl+C as the cancel key.
 //
 // # Errors
 //

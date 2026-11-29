@@ -153,6 +153,26 @@ func TestDecodeKeyESCAlone(t *testing.T) {
 	}
 }
 
+// TestDecoderFlushDropsLoneESC pins the Esc policy: a lone ESC is not a key,
+// so EOF drops it instead of turning it into evEsc.
+func TestDecoderFlushDropsLoneESC(t *testing.T) {
+	d := &decoder{}
+
+	if got := d.decode([]byte{0x1b}); len(got) != 0 {
+		t.Fatalf("decode(ESC) = %s; want none", fmtEvents(got))
+	}
+	if len(d.pending) != 1 {
+		t.Fatalf("pending = %x; want ESC", d.pending)
+	}
+
+	if got := d.flush(); len(got) != 0 {
+		t.Fatalf("flush = %s; want none", fmtEvents(got))
+	}
+	if len(d.pending) != 0 {
+		t.Fatalf("pending = %x; want empty", d.pending)
+	}
+}
+
 func TestDecodeESCThenPlainByte(t *testing.T) {
 	// ESC followed by a non-CSI/SS3 byte: ESC is dropped, the byte is text.
 	got := feed(t, []byte{0x1b, 'x'})
