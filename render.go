@@ -11,7 +11,8 @@ import (
 // The zero value draws "? ", "✓ " and "✗ ". A single space (" ") hides the
 // glyph; any other value is drawn followed by one space.
 //
-// Glyphs does not cover a widget's own symbols, such as Select's pointer.
+// Glyphs does not cover a widget's own symbols; those belong to the widget,
+// because they describe content, not prompt state.
 type Glyphs struct {
 	Pending string
 	Done    string
