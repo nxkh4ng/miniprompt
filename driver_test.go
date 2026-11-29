@@ -3,6 +3,7 @@ package miniprompt
 import (
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -180,6 +181,19 @@ func TestRunWriteErrorInsideLoop(t *testing.T) {
 				t.Fatalf("err = %v; want boom", err)
 			}
 		})
+	}
+}
+
+func TestRunFlushesPasteAtEOF(t *testing.T) {
+	f := &fakeWidget{lines: []string{"?"}, actions: []action{actRedraw}}
+
+	_, err := run(f, strings.NewReader(pasteStart+"ab"), io.Discard)
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("err = %v; want EOF", err)
+	}
+
+	if !slices.Contains(f.seen, evPaste) {
+		t.Fatalf("events = %v; want evPaste", f.seen)
 	}
 }
 

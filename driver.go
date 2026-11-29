@@ -68,8 +68,13 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 
 	for {
 		n, readErr := r.Read(buf)
+		events := dec.decode(buf[:n])
 
-		for _, ev := range dec.decode(buf[:n]) {
+		if readErr != nil {
+			events = append(events, dec.flush()...)
+		}
+
+		for _, ev := range events {
 			switch wd.handle(ev) {
 			case actCancel:
 				if err := scr.clear(); err != nil {
