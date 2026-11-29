@@ -261,6 +261,31 @@ func TestRunInputSubmit(t *testing.T) {
 	}
 }
 
+// TestRunInputFinalCut pins the final-line policy: the transcript row is cut
+// to cols-1 so it cannot wrap, while run still returns the full value.
+func TestRunInputFinalCut(t *testing.T) {
+	value := strings.Repeat("a", 100)
+	vt := &virtualTerm{}
+
+	got, err := run(newInputWidget(Input{Label: "Name"}), strings.NewReader(value+"\r"), vt)
+	if err != nil || got != value {
+		t.Fatalf("run = %q, %v; want the full value, nil", got, err)
+	}
+
+	grid := vt.grid()
+	if len(grid) == 0 {
+		t.Fatal("grid empty; want the final line")
+	}
+
+	if w := displayWidth(grid[0]); w > defaultCols-1 {
+		t.Fatalf("final width = %d; want <= %d", w, defaultCols-1)
+	}
+
+	if vt.row != 1 {
+		t.Fatalf("cursor row = %d; want 1", vt.row)
+	}
+}
+
 func TestRunInputValidate(t *testing.T) {
 	in := Input{
 		Label: "Name",

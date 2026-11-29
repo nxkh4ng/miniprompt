@@ -103,7 +103,10 @@ func run[T any](wd widget[T], r io.Reader, w io.Writer) (T, error) {
 					continue
 				}
 
-				if err := scr.finish(wd.final(v)); err != nil {
+				// Re-read the width so the transcript is cut to the current
+				// terminal size. The caller still gets the full value.
+				cols = terminalWidth(w)
+				if err := scr.finish(prepareFinal(wd.final(v), cols)); err != nil {
 					return zero, err
 				}
 				return v, nil

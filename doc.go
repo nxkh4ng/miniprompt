@@ -30,13 +30,19 @@
 //     control runes to spaces and cuts it to cols-1, so it cannot trigger a
 //     deferred wrap or add a row.
 //
+//   - final returns the transcript rows left after a submit. They are plain
+//     text: the engine flattens control runes and cuts each row to cols-1, so
+//     a long value cannot wrap. A transcript may therefore show a cut value,
+//     but the value returned to the caller is never cut.
+//
 // # Text fields
 //
 // Label, Placeholder and the three Glyphs fields are plain text drawn on one
 // line. The engine replaces control runes such as newline, tab and ESC with
 // spaces before drawing them, so a stray byte cannot break the block layout
 // or move the cursor; ANSI escapes are not supported and show up as ordinary
-// characters. The submitted value on the final line is flattened the same way.
+// characters. The submitted value on the final line is flattened and cut the
+// same way.
 //
 // # Glyphs
 //

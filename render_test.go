@@ -2,6 +2,7 @@ package miniprompt
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -127,6 +128,47 @@ func TestPrepareFrame(t *testing.T) {
 
 			if w := displayWidth(f.footer); w > max(tt.cols-1, 0) {
 				t.Fatalf("footer width = %d; want <= %d", w, tt.cols-1)
+			}
+		})
+	}
+}
+
+func TestPrepareFinal(t *testing.T) {
+	label := "✓ Name "
+
+	tests := []struct {
+		name  string
+		lines []string
+		cols  int
+		want  []string
+	}{
+		{"none", nil, 20, []string{}},
+		{"fits", []string{"✓ ok"}, 20, []string{"✓ ok"}},
+		{
+			name:  "long value cut to cols-1",
+			lines: []string{label + strings.Repeat("a", 100)},
+			cols:  20,
+			want:  []string{label + strings.Repeat("a", 12)},
+		},
+		{
+			name:  "each line flattened",
+			lines: []string{"a\nb", "c\td"},
+			cols:  20,
+			want:  []string{"a b", "c d"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := prepareFinal(tt.lines, tt.cols)
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("lines = %q; want %q", got, tt.want)
+			}
+
+			for _, line := range got {
+				if w := displayWidth(line); w > max(tt.cols-1, 0) {
+					t.Fatalf("line width = %d; want <= %d", w, tt.cols-1)
+				}
 			}
 		})
 	}

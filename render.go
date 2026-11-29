@@ -44,15 +44,35 @@ func (f frame) rows() int {
 	return max(n, 1)
 }
 
-// prepareFrame returns f ready to draw: its footer is flattened to one line
-// and cut to cols-1 cells. That keeps a widget footer from triggering a
-// deferred wrap or adding a row, which would shift the rest of the block.
+// prepareLine returns s ready to draw on one row: control runes are flattened
+// to spaces and the result is cut to cols-1 cells, leaving the last cell empty
+// so the row cannot trigger a deferred wrap.
+func prepareLine(s string, cols int) string {
+	return cut(oneLine(s), cols-1)
+}
+
+// prepareFrame returns f ready to draw: its footer is prepared with
+// prepareLine. That keeps a widget footer from triggering a deferred wrap or
+// adding a row, which would shift the rest of the block.
 //
 // It is the single place a footer is prepared, so the initial draw, every
 // redraw and a rejected submit all cut the footer exactly once.
 func prepareFrame(f frame, cols int) frame {
-	f.footer = cut(oneLine(f.footer), cols-1)
+	f.footer = prepareLine(f.footer, cols)
 	return f
+}
+
+// prepareFinal returns the transcript rows ready to draw: each line is
+// prepared with prepareLine. A long value therefore cannot wrap and shift the
+// block; the transcript may show a cut value, but the value returned to the
+// caller is never cut.
+func prepareFinal(lines []string, cols int) []string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = prepareLine(line, cols)
+	}
+
+	return out
 }
 
 // headerText renders the first line shared by every prompt:

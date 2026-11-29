@@ -74,6 +74,8 @@ sent by the Linux console, screen, tmux and rxvt.
 - `Label`, `Placeholder` and `Glyphs` are plain text on one line. Control runes
   (newline, tab, ESC) are replaced with spaces before drawing, and ANSI escapes
   are not supported: they show up as literal text.
+- The final transcript line is cut to the terminal width, so a long submitted
+  value is shown truncated; `Run` still returns the full value.
 - The width is read again on every key. Resizing while the prompt is idle
   redraws at the next key; there is no SIGWINCH handler.
 - No history, no completion, no password masking, no multi-line input.
