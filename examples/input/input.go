@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/nxkh4ng/miniprompt"
 )
@@ -11,9 +12,9 @@ import (
 func main() {
 	name, err := miniprompt.Input{
 		Label:       "Name",
-		Placeholder: "nxhkh4ng",
+		Placeholder: "nxkh4ng",
 		Validate: func(s string) error {
-			if s == "" {
+			if strings.TrimSpace(s) == "" {
 				return errors.New("name cannot be empty")
 			}
 			return nil
