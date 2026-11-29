@@ -17,6 +17,12 @@ var kindNames = map[eventKind]string{
 	evEnd:           "evEnd",
 	evLeft:          "evLeft",
 	evRight:         "evRight",
+	evUp:            "evUp",
+	evDown:          "evDown",
+	evPageUp:        "evPageUp",
+	evPageDown:      "evPageDown",
+	evTab:           "evTab",
+	evBackTab:       "evBackTab",
 	evWordLeft:      "evWordLeft",
 	evWordRight:     "evWordRight",
 	evKillWordLeft:  "evKillWordLeft",
@@ -92,6 +98,7 @@ func TestDecodeKeyControl(t *testing.T) {
 		'\n': evEnter,
 		0x08: evBackspace,
 		0x7f: evBackspace,
+		'\t': evTab,
 		0x01: evSelectAll,
 		0x03: evInterrupt,
 		0x17: evKillWordLeft,
@@ -126,11 +133,13 @@ func TestDecodeKeyControl(t *testing.T) {
 	}
 }
 
-func TestDecodeKeyTabIsUnknown(t *testing.T) {
-	// No evTab exists, so 0x09 falls into the "ignore other control bytes" branch.
+func TestDecodeKeyTab(t *testing.T) {
 	ev, used, needMore := decodeKey([]byte{0x09})
-	if needMore || used != 1 || ev.kind != evUnknown {
-		t.Fatalf("got %s used=%d needMore=%v, want evUnknown 1 false", kindName(ev.kind), used, needMore)
+	if needMore || used != 1 || ev.kind != evTab {
+		t.Fatalf("got %s used=%d needMore=%v, want evTab 1 false", kindName(ev.kind), used, needMore)
+	}
+	if ev.r != 0 {
+		t.Fatalf("r = %q; want none on evTab", ev.r)
 	}
 }
 
@@ -313,19 +322,68 @@ func TestDecodeHomeEndVariants(t *testing.T) {
 	}
 }
 
+// TestDecodeNavVariants pins the Up, Down, Page and Tab spellings the select
+// widgets rely on. The table is written out instead of read from keySeqs, so
+// dropping a mapping fails here rather than deleting its own test case.
+func TestDecodeNavVariants(t *testing.T) {
+	tests := []struct {
+		seq  string
+		want eventKind
+	}{
+		{ansiCSI + "A", evUp},
+		{ansiCSI + "B", evDown},
+		{ansiCSI + "5~", evPageUp},
+		{ansiCSI + "6~", evPageDown},
+		{"\t", evTab},
+		{ansiCSI + "Z", evBackTab},
+		{ansiSS3 + "A", evUp},
+		{ansiSS3 + "B", evDown},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%q", tt.seq), func(t *testing.T) {
+			ev, used, needMore := decodeKey([]byte(tt.seq))
+			if needMore || used != len(tt.seq) {
+				t.Fatalf("used = %d, needMore = %v; want %d false", used, needMore, len(tt.seq))
+			}
+			if ev.kind != tt.want {
+				t.Fatalf("got %s, want %s", kindName(ev.kind), kindName(tt.want))
+			}
+			if ev.r != 0 {
+				t.Fatalf("r = %q; want none on %s", ev.r, kindName(tt.want))
+			}
+
+			// The whole sequence is consumed, so the key must not leak text.
+			want := []event{{kind: tt.want}, {kind: evRune, r: 'a'}}
+			if got := feed(t, []byte(tt.seq+"a")); !slices.Equal(got, want) {
+				t.Fatalf("%q then a: got %s, want %s", tt.seq, fmtEvents(got), fmtEvents(want))
+			}
+
+			// A sequence split across reads decodes the same way.
+			for i := 0; i <= len(tt.seq); i++ {
+				got := feed(t, []byte(tt.seq)[:i], []byte(tt.seq)[i:])
+				if !slices.Equal(got, []event{{kind: tt.want}}) {
+					t.Fatalf("split at %d: got %s, want [%s]", i, fmtEvents(got), kindName(tt.want))
+				}
+			}
+		})
+	}
+}
+
 func TestDecodeUnknownSeqIsConsumed(t *testing.T) {
 	cases := []struct {
 		name string
 		in   string
 		used int
 	}{
-		{"csi unmapped final", "\x1b[Z", 3},   // backtab, not in keySeqs
-		{"csi with params", "\x1b[1;2C", 6},   // shift+right, not in keySeqs
-		{"csi private mode", "\x1b[?25l", 6},  // dec mode set, not a key
-		{"csi cursor up", "\x1b[A", 3},        // no evUp: must not leak text
-		{"ss3 unmapped", "\x1bOP", 3},         // F1
-		{"ss3 cursor up", "\x1bOA", 3},        // no evUp
-		{"esc then bracket only", "\x1b[", 0}, // incomplete
+		{"csi unmapped final", "\x1b[E", 3},      // cursor next line, not a key
+		{"csi with params", "\x1b[1;2C", 6},      // shift+right, not in keySeqs
+		{"csi private mode", "\x1b[?25l", 6},     // dec mode set, not a key
+		{"csi modified up", "\x1b[1;2A", 6},      // shift+up: no modifier support
+		{"csi modified page up", "\x1b[5;2~", 6}, // shift+page up
+		{"ss3 unmapped", "\x1bOP", 3},            // F1
+		{"ss3 function key", "\x1bOQ", 3},        // F2
+		{"esc then bracket only", "\x1b[", 0},    // incomplete
 	}
 
 	for _, c := range cases {
@@ -348,8 +406,8 @@ func TestDecodeUnknownSeqIsConsumed(t *testing.T) {
 }
 
 func TestDecodeUnknownSeqDoesNotLeakText(t *testing.T) {
-	// The whole sequence must disappear, not become "[Z" in the buffer.
-	got := feed(t, []byte("\x1b[Za"))
+	// The whole sequence must disappear, not become "[1;2Z" in the buffer.
+	got := feed(t, []byte("\x1b[1;2Za"))
 	want := []event{{kind: evUnknown}, {kind: evRune, r: 'a'}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %s, want %s", fmtEvents(got), fmtEvents(want))
@@ -629,6 +687,12 @@ func FuzzDecode(f *testing.F) {
 		"\x1b",
 		"\x1bO",
 		"\x1b[3~",
+		"\x1b[A",
+		"\x1bOB",
+		"\x1b[5~",
+		"\x1b[6~",
+		"\x1b[Z",
+		"\t",
 		"\xe1",
 		"\xe1\xba\xbf",
 		"\xff",

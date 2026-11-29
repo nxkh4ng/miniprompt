@@ -27,6 +27,12 @@ const (
 	evEnd
 	evLeft
 	evRight
+	evUp
+	evDown
+	evPageUp
+	evPageDown
+	evTab
+	evBackTab
 	evWordLeft
 	evWordRight
 	evKillWordLeft
@@ -55,14 +61,21 @@ const (
 // keySeqs maps known ANSI sequences to event kinds.
 // Unknown CSI and SS3 sequences are consumed as evUnknown.
 var keySeqs = map[string]eventKind{
+	ansiCSI + "A":    evUp,
+	ansiCSI + "B":    evDown,
 	ansiCSI + "C":    evRight,
 	ansiCSI + "D":    evLeft,
 	ansiCSI + "H":    evHome,
 	ansiCSI + "F":    evEnd,
+	ansiCSI + "Z":    evBackTab,
 	ansiCSI + "3~":   evDelete,
 	ansiCSI + "3;5~": evKillWordRight,
 	ansiCSI + "1;5C": evWordRight,
 	ansiCSI + "1;5D": evWordLeft,
+
+	// PageUp and PageDown have no SS3 form.
+	ansiCSI + "5~": evPageUp,
+	ansiCSI + "6~": evPageDown,
 
 	// Home and End variants: the Linux console, screen and many tmux setups
 	// send 1~/4~; rxvt sends 7~/8~.
@@ -71,6 +84,8 @@ var keySeqs = map[string]eventKind{
 	ansiCSI + "7~": evHome,
 	ansiCSI + "8~": evEnd,
 
+	ansiSS3 + "A": evUp,
+	ansiSS3 + "B": evDown,
 	ansiSS3 + "C": evRight,
 	ansiSS3 + "D": evLeft,
 	ansiSS3 + "H": evHome,
@@ -160,6 +175,10 @@ func decodeKey(b []byte) (ev event, used int, needMore bool) {
 	// Ctrl+H, Del
 	case 0x08, 0x7f:
 		return event{kind: evBackspace}, 1, false
+
+	// Tab
+	case '\t':
+		return event{kind: evTab}, 1, false
 
 	// Ctrl+A
 	case 0x01:
