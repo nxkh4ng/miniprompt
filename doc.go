@@ -26,8 +26,9 @@
 //   - cursorRow indexes lines, never the footer. The screen clamps it,
 //     but a widget that relies on the clamp has a bug.
 //
-//   - footer is one plain-text row, already flattened to one line. The
-//     engine cuts it to cols-1 so it cannot trigger a deferred wrap.
+//   - footer is plain text, drawn on one row below lines. The engine flattens
+//     control runes to spaces and cuts it to cols-1, so it cannot trigger a
+//     deferred wrap or add a row.
 //
 // # Text fields
 //
