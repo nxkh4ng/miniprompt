@@ -16,7 +16,8 @@ const (
 	// actSubmit asks the driver to call submit.
 	actSubmit
 
-	// actCancel asks the driver to clear the block and return ErrCanceled.
+	// actCancel asks the driver to keep the block visible, move the cursor
+	// below it and return ErrCanceled.
 	actCancel
 )
 

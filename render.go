@@ -63,7 +63,7 @@ func failText(g Glyphs, err error, cols int) string {
 	return cut(s, cols)
 }
 
-// oneLine replaces control runes with spaces so a message can containing
+// oneLine replaces control runes with spaces so a message containing
 // a newline or tab cannot break the block layout.
 func oneLine(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -75,7 +75,7 @@ func oneLine(s string) string {
 }
 
 // glyphText returns one glyph followed by a space.
-// A empty glyph uses def; a single space hides the glyph.
+// An empty glyph uses def; a single space hides the glyph.
 func glyphText(g, def string) string {
 	switch g {
 	case "":

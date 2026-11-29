@@ -6,6 +6,17 @@ import (
 	"strings"
 )
 
+// Input prompts for a single line of text.
+//
+// Enter submits the line and Ctrl+C cancels. The line is edited in place with
+// the arrow keys, Home, End, Backspace, Delete, paste, Ctrl+A (select all),
+// Ctrl+W (delete the word before the cursor), Ctrl+Delete (delete the word
+// after it) and the word jumps.
+//
+// Placeholder is drawn dim while the line is empty. A line wider than the
+// terminal scrolls so the cursor stays visible, and Validate runs on submit.
+//
+// The zero value is ready to use.
 type Input struct {
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs

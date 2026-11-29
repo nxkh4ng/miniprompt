@@ -9,7 +9,7 @@ import (
 // screen draws one prompt block in place.
 //
 // A block is a group of rows owned by the prompt, and
-// the hardware cusror is always somewhere inside it.
+// the hardware cursor is always somewhere inside it.
 // The zero value is ready to use and means nothing has been drawn yet.
 type screen struct {
 	w io.Writer
@@ -128,7 +128,7 @@ func (s *screen) clear() error {
 // moveUp moves the cursor up n rows with CSI n A.
 //
 // n <= 0 emits nothing, because the terminal reads a parameter of 0 as 1, so
-// ESC[0A wound move one row the wrong way.
+// ESC[0A would move one row the wrong way.
 func moveUp(sb *strings.Builder, n int) {
 	if n > 0 {
 		fmt.Fprintf(sb, ansiCSI+"%dA", n)
