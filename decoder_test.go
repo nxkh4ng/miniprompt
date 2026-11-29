@@ -272,6 +272,47 @@ func TestKeySeqsPrefixes(t *testing.T) {
 	}
 }
 
+// TestDecodeHomeEndVariants pins the Home and End spellings used by terminals
+// other than xterm. The table is written out instead of read from keySeqs, so
+// dropping a mapping fails here rather than deleting its own test case.
+func TestDecodeHomeEndVariants(t *testing.T) {
+	tests := []struct {
+		seq  string
+		want eventKind
+	}{
+		{ansiCSI + "1~", evHome}, // linux console, screen, many tmux setups
+		{ansiCSI + "4~", evEnd},
+		{ansiCSI + "7~", evHome}, // rxvt
+		{ansiCSI + "8~", evEnd},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%q", tt.seq), func(t *testing.T) {
+			ev, used, needMore := decodeKey([]byte(tt.seq))
+			if needMore || used != len(tt.seq) {
+				t.Fatalf("used = %d, needMore = %v; want %d false", used, needMore, len(tt.seq))
+			}
+			if ev.kind != tt.want {
+				t.Fatalf("got %s, want %s", kindName(ev.kind), kindName(tt.want))
+			}
+
+			// The whole sequence is consumed, so the key must not leak text.
+			want := []event{{kind: tt.want}, {kind: evRune, r: 'a'}}
+			if got := feed(t, []byte(tt.seq+"a")); !slices.Equal(got, want) {
+				t.Fatalf("%q then a: got %s, want %s", tt.seq, fmtEvents(got), fmtEvents(want))
+			}
+
+			// A sequence split across reads decodes the same way.
+			for i := 0; i <= len(tt.seq); i++ {
+				got := feed(t, []byte(tt.seq)[:i], []byte(tt.seq)[i:])
+				if !slices.Equal(got, []event{{kind: tt.want}}) {
+					t.Fatalf("split at %d: got %s, want [%s]", i, fmtEvents(got), kindName(tt.want))
+				}
+			}
+		})
+	}
+}
+
 func TestDecodeUnknownSeqIsConsumed(t *testing.T) {
 	cases := []struct {
 		name string

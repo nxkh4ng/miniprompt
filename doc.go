@@ -2,9 +2,9 @@
 //
 // A prompt is a block of rows the package owns while it is open. The block
 // is repainted in place on every key, replaced by one final line on submit,
-// and left as-is on cancel; rows above it, the user's earlier output, are
-// never touched, so a session of prompts reads like a form printed into the
-// transcript.
+// and left visible on cancel, with the cursor moved below it; rows above it,
+// the user's earlier output, are never touched, so a session of prompts
+// reads like a form printed into the transcript.
 //
 // The package has two layers. The engine — decoder, editor, width, render,
 // screen, driver, terminal — is shared by every prompt and never names one.
@@ -29,6 +29,14 @@
 //   - footer is one plain-text row, already flattened to one line. The
 //     engine cuts it to cols-1 so it cannot trigger a deferred wrap.
 //
+// # Text fields
+//
+// Label, Placeholder and the three Glyphs fields are plain text drawn on one
+// line. The engine replaces control runes such as newline, tab and ESC with
+// spaces before drawing them, so a stray byte cannot break the block layout
+// or move the cursor; ANSI escapes are not supported and show up as ordinary
+// characters. The submitted value on the final line is flattened the same way.
+//
 // # Glyphs
 //
 // Glyphs are the leading symbols of the three states every prompt shares:
@@ -40,11 +48,12 @@
 //
 // # Errors
 //
-// Ctrl+C clears the block and returns ErrCanceled. If either stream is
-// not a terminal the prompt returns ErrNotTerminal: prompts are live and
-// there is no pipe fallback, so scripts and CI fail loudly instead of
-// receiving a silent empty value. A read error such as a closed stdin is
-// returned wrapped. On any error the returned value is the zero value.
+// Ctrl+C keeps the block visible, moves the cursor below it, clears the row
+// there and returns ErrCanceled. If either stream is not a terminal the
+// prompt returns ErrNotTerminal: prompts are live and there is no pipe
+// fallback, so scripts and CI fail loudly instead of receiving a silent
+// empty value. A read error such as a closed stdin is returned wrapped. On
+// any error the returned value is the zero value.
 //
 // # Concurrency
 //

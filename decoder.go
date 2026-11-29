@@ -64,6 +64,13 @@ var keySeqs = map[string]eventKind{
 	ansiCSI + "1;5C": evWordRight,
 	ansiCSI + "1;5D": evWordLeft,
 
+	// Home and End variants: the Linux console, screen and many tmux setups
+	// send 1~/4~; rxvt sends 7~/8~.
+	ansiCSI + "1~": evHome,
+	ansiCSI + "4~": evEnd,
+	ansiCSI + "7~": evHome,
+	ansiCSI + "8~": evEnd,
+
 	ansiSS3 + "C": evRight,
 	ansiSS3 + "D": evLeft,
 	ansiSS3 + "H": evHome,

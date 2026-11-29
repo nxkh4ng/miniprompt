@@ -243,6 +243,10 @@ func TestEditorEdits(t *testing.T) {
 				op(e)
 			}
 
+			if got := e.text(); got != tt.want {
+				t.Fatalf("text = %q; want %q", got, tt.want)
+			}
+
 			if e.cursor != tt.at {
 				t.Fatalf("cursor = %d; want %d", e.cursor, tt.at)
 			}

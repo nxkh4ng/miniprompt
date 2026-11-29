@@ -3,8 +3,10 @@ package miniprompt
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 var errEmpty = errors.New("cannot be empty")
@@ -54,6 +56,48 @@ func TestInputView(t *testing.T) {
 			want:    "→ Name ",
 			wantCol: 7,
 		},
+		{
+			name:    "label newline",
+			in:      Input{Label: "Na\nme"},
+			cols:    40,
+			want:    "? Na me ",
+			wantCol: 8,
+		},
+		{
+			name:    "label tab",
+			in:      Input{Label: "Na\tme"},
+			cols:    40,
+			want:    "? Na me ",
+			wantCol: 8,
+		},
+		{
+			name:    "label esc",
+			in:      Input{Label: "\x1b[31mred"},
+			cols:    40,
+			want:    "?  [31mred ",
+			wantCol: 11,
+		},
+		{
+			name:    "placeholder newline",
+			in:      Input{Label: "Name", Placeholder: "hi\nthere"},
+			cols:    40,
+			want:    "? Name " + sgrDim + "hi there" + sgrReset,
+			wantCol: 7,
+		},
+		{
+			name:    "placeholder esc",
+			in:      Input{Label: "Name", Placeholder: "\x1b[2mhint"},
+			cols:    40,
+			want:    "? Name " + sgrDim + " [2mhint" + sgrReset,
+			wantCol: 7,
+		},
+		{
+			name:    "glyph esc",
+			in:      Input{Glyphs: Glyphs{Pending: "\x1b[1m?"}, Label: "Name"},
+			cols:    40,
+			want:    " [1m? Name ",
+			wantCol: 11,
+		},
 	}
 
 	for _, tt := range tests {
@@ -70,6 +114,29 @@ func TestInputView(t *testing.T) {
 
 			if f.cursorCol != tt.wantCol {
 				t.Fatalf("cursorCol = %d; want %d", f.cursorCol, tt.wantCol)
+			}
+		})
+	}
+}
+
+// TestInputViewCursorMatchesWidth pins that cursorCol is measured on the text
+// actually drawn: once control runes are flattened, an empty line puts the
+// cursor at the end of the rendered header.
+func TestInputViewCursorMatchesWidth(t *testing.T) {
+	for _, label := range []string{"Name", "Na\tme", "a\nb", "\x1b[31mred", "\x00\x7f"} {
+		t.Run(fmt.Sprintf("%q", label), func(t *testing.T) {
+			f := newInputWidget(Input{Label: label}).view(40)
+
+			if len(f.lines) != 1 {
+				t.Fatalf("lines = %d; want 1", len(f.lines))
+			}
+
+			if got, want := f.cursorCol, displayWidth(f.lines[0]); got != want {
+				t.Fatalf("cursorCol = %d; want displayWidth(%q) = %d", got, f.lines[0], want)
+			}
+
+			if strings.ContainsFunc(f.lines[0], unicode.IsControl) {
+				t.Fatalf("line = %q; want no control rune", f.lines[0])
 			}
 		})
 	}

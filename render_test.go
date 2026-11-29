@@ -14,6 +14,9 @@ func TestGlyphText(t *testing.T) {
 		{"default", "", "? "},
 		{"hidden", " ", ""},
 		{"custom", "[?]", "[?] "},
+		{"tab hides like space", "\t", ""},
+		{"newline flattened", "a\nb", "a b "},
+		{"esc flattened", "\x1b[1m?", " [1m? "},
 	}
 
 	for _, tt := range tests {
@@ -27,18 +30,22 @@ func TestGlyphText(t *testing.T) {
 
 func TestHeaderText(t *testing.T) {
 	tests := []struct {
-		name string
-		g    Glyphs
-		want string
+		name  string
+		g     Glyphs
+		label string
+		want  string
 	}{
-		{"default", Glyphs{}, "? Name"},
-		{"hidden", Glyphs{Pending: " "}, "Name"},
-		{"custom", Glyphs{Pending: "→"}, "→ Name"},
+		{"default", Glyphs{}, "Name", "? Name"},
+		{"hidden", Glyphs{Pending: " "}, "Name", "Name"},
+		{"custom", Glyphs{Pending: "→"}, "Name", "→ Name"},
+		{"label newline", Glyphs{}, "a\nb", "? a b"},
+		{"label tab", Glyphs{}, "Na\tme", "? Na me"},
+		{"label esc", Glyphs{}, "\x1b[31mred", "?  [31mred"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := headerText(tt.g, "Name"); got != tt.want {
+			if got := headerText(tt.g, tt.label); got != tt.want {
 				t.Fatalf("headerText() = %q; want %q", got, tt.want)
 			}
 		})
@@ -47,18 +54,22 @@ func TestHeaderText(t *testing.T) {
 
 func TestDoneText(t *testing.T) {
 	tests := []struct {
-		name string
-		g    Glyphs
-		want string
+		name  string
+		g     Glyphs
+		label string
+		value string
+		want  string
 	}{
-		{"default", Glyphs{}, "✓ Name Alice"},
-		{"hidden", Glyphs{Done: " "}, "Name Alice"},
-		{"custom", Glyphs{Done: "[✓]"}, "[✓] Name Alice"},
+		{"default", Glyphs{}, "Name", "Alice", "✓ Name Alice"},
+		{"hidden", Glyphs{Done: " "}, "Name", "Alice", "Name Alice"},
+		{"custom", Glyphs{Done: "[✓]"}, "Name", "Alice", "[✓] Name Alice"},
+		{"label newline", Glyphs{}, "Na\nme", "Alice", "✓ Na me Alice"},
+		{"value tab", Glyphs{}, "Name", "Al\tice", "✓ Name Al ice"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := doneText(tt.g, "Name", "Alice"); got != tt.want {
+			if got := doneText(tt.g, tt.label, tt.value); got != tt.want {
 				t.Fatalf("doneText() = %q; want %q", got, tt.want)
 			}
 		})
