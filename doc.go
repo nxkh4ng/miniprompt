@@ -29,6 +29,14 @@
 //   - footer is one plain-text row, already flattened to one line. The
 //     engine cuts it to cols-1 so it cannot trigger a deferred wrap.
 //
+// # Text fields
+//
+// Label, Placeholder and the three Glyphs fields are plain text drawn on one
+// line. The engine replaces control runes such as newline, tab and ESC with
+// spaces before drawing them, so a stray byte cannot break the block layout
+// or move the cursor; ANSI escapes are not supported and show up as ordinary
+// characters. The submitted value on the final line is flattened the same way.
+//
 // # Glyphs
 //
 // Glyphs are the leading symbols of the three states every prompt shares:

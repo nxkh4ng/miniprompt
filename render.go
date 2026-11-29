@@ -9,7 +9,9 @@ import (
 // waiting for input, accepted, and rejected.
 //
 // The zero value draws "? ", "✓ " and "✗ ". A single space (" ") hides the
-// glyph; any other value is drawn followed by one space.
+// glyph; any other value is drawn followed by one space. Fields are plain
+// text: control runes are replaced with spaces when drawn, and ANSI escapes
+// are not supported.
 //
 // Glyphs does not cover a widget's own symbols; those belong to the widget,
 // because they describe content, not prompt state.
@@ -42,16 +44,17 @@ func (f frame) rows() int {
 }
 
 // headerText renders the first line shared by every prompt:
-// the pending glyph followed by the label.
+// the pending glyph followed by the label, flattened to one line.
 //
 // It has no trailing space, so a widget decides whether its content needs one.
 func headerText(g Glyphs, label string) string {
-	return glyphText(g.Pending, "?") + label
+	return glyphText(g.Pending, "?") + oneLine(label)
 }
 
 // doneText renders the final line left in the transcript after a submit.
+// label and value are flattened to one line.
 func doneText(g Glyphs, label, value string) string {
-	return glyphText(g.Done, "✓") + label + " " + value
+	return glyphText(g.Done, "✓") + oneLine(label) + " " + oneLine(value)
 }
 
 // failText renders the footer for a rejected submit.
@@ -75,8 +78,12 @@ func oneLine(s string) string {
 }
 
 // glyphText returns one glyph followed by a space.
-// An empty glyph uses def; a single space hides the glyph.
+//
+// An empty glyph uses def; a single space hides the glyph. Control runes are
+// flattened to spaces first, so a tab glyph counts as a space and is hidden.
 func glyphText(g, def string) string {
+	g = oneLine(g)
+
 	switch g {
 	case "":
 		return def + " "

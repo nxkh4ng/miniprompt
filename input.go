@@ -16,6 +16,9 @@ import (
 // Placeholder is drawn dim while the line is empty. A line wider than the
 // terminal scrolls so the cursor stays visible, and Validate runs on submit.
 //
+// Label, Placeholder and Glyphs are drawn as plain text on one line; control
+// runes in them are replaced with spaces.
+//
 // The zero value is ready to use.
 type Input struct {
 	// Glyphs customise the pending, done and fail symbols.
@@ -72,7 +75,7 @@ func (w *inputWidget) view(cols int) frame {
 
 	if len(e.buf) == 0 {
 		if w.in.Placeholder != "" {
-			header += sgrDim + cut(w.in.Placeholder, avail) + sgrReset
+			header += sgrDim + cut(oneLine(w.in.Placeholder), avail) + sgrReset
 		}
 		return frame{lines: []string{header}, cursorCol: prefix}
 	}
