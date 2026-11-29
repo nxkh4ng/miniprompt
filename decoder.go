@@ -1,6 +1,7 @@
 package miniprompt
 
 import (
+	"bytes"
 	"unicode/utf8"
 )
 
@@ -32,14 +33,24 @@ const (
 	evKillWordRight
 	evSelectAll
 	evInterrupt
+	evPaste // Bracketed paste
 )
 
 // event is a decoded input event.
 // r only set when kind is evRune.
+// text is only set for evPaste.
 type event struct {
 	kind eventKind
 	r    rune
+	text string
 }
+
+// Bracketed paste markers. A terminal that supports it wraps pasted bytes
+// between them, so a pasted newline can be told apart from a pressed Enter.
+const (
+	pasteStart = ansiCSI + "200~"
+	pasteEnd   = ansiCSI + "201~"
+)
 
 // keySeqs maps known ANSI sequences to event kinds.
 // Unknown CSI and SS3 sequences are consumed as evUnknown.
@@ -64,6 +75,10 @@ var keySeqs = map[string]eventKind{
 type decoder struct {
 	// pending holds bytes that do not form a complete key yet.
 	pending []byte
+
+	// pasting is true between the two paste markers,
+	// every byte is text.
+	pasting bool
 }
 
 // decode appends chunk to pending and
@@ -73,6 +88,27 @@ func (d *decoder) decode(chunk []byte) []event {
 
 	var events []event
 	for len(d.pending) > 0 {
+		if d.pasting {
+			idx := bytes.Index(d.pending, []byte(pasteEnd))
+			if idx < 0 {
+				break
+			}
+
+			events = append(events, event{
+				kind: evPaste,
+				text: oneLine(string(d.pending[:idx])),
+			})
+			d.pending = d.pending[idx+len(pasteEnd):]
+			d.pasting = false
+			continue
+		}
+
+		if bytes.HasPrefix(d.pending, []byte(pasteStart)) {
+			d.pending = d.pending[len(pasteStart):]
+			d.pasting = true
+			continue
+		}
+
 		ev, used, needMore := decodeKey(d.pending)
 		if needMore {
 			break
@@ -81,6 +117,24 @@ func (d *decoder) decode(chunk []byte) []event {
 		d.pending = d.pending[used:]
 		events = append(events, ev)
 	}
+
+	return events
+}
+
+// flush releases a paste left open by EOF, so its bytes are not lost.
+// Anything else still pending is dropped, it was not a complete key.
+func (d *decoder) flush() []event {
+	var events []event
+
+	if d.pasting && len(d.pending) > 0 {
+		events = append(events, event{
+			kind: evPaste,
+			text: oneLine(string(d.pending)),
+		})
+	}
+
+	d.pending = nil
+	d.pasting = false
 
 	return events
 }
