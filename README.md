@@ -125,6 +125,8 @@ is not a process signal. There is no context-aware API yet.
 - `Label`, `Placeholder` and `Glyphs` are plain text on one line. Control runes
   (newline, tab, ESC) are replaced with spaces before drawing, and ANSI escapes
   are not supported: they show up as literal text.
+- A label is cut when the terminal is too narrow to show it beside the
+  edit line, so the typed text stays visible.
 - The final transcript line is cut to the terminal width, so a long submitted
   value is shown truncated; `Run` still returns the full value.
 - The terminal size is read again on every key. Resizing while the prompt is

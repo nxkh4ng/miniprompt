@@ -14,7 +14,9 @@ import (
 // after it) and the word jumps.
 //
 // Placeholder is drawn dim while the line is empty. A line wider than the
-// terminal scrolls so the cursor stays visible, and Validate runs on submit.
+// terminal scrolls so the cursor stays visible, a label is cut when the
+// terminal is too narrow to show it beside the edit window, and Validate runs
+// on submit.
 //
 // Label, Placeholder and Glyphs are drawn as plain text on one line; control
 // runes in them are replaced with spaces.
@@ -66,13 +68,21 @@ func newInputWidget(in Input) *inputWidget {
 
 // view draws one editing row. Input never paginates, so it ignores rows.
 func (w *inputWidget) view(cols, _ int) frame {
-	e := &w.ed
-	header := headerText(w.in.Glyphs, w.in.Label) + " "
-	prefix := displayWidth(header)
+	// minEdit is the space the header must leave for the line: the cursor
+	// cell plus four cells of text, so a two-cell rune just typed is always
+	// visible. clipWindow only walks back avail-1 cells.
+	const minEdit = 5
 
-	// A terminal narrower than the header keeps one editing cell anyway;
-	// no real terminal is that small.
-	avail := max(cols-prefix, 1)
+	e := &w.ed
+
+	// The header gives up cells first: on a terminal narrower than minEdit
+	// it disappears entirely and the line uses the whole width.
+	header := cut(
+		headerText(w.in.Glyphs, w.in.Label)+" ",
+		max(cols-minEdit, 0),
+	)
+	prefix := displayWidth(header)
+	avail := cols - prefix
 
 	if len(e.buf) == 0 {
 		if w.in.Placeholder != "" {
@@ -105,8 +115,10 @@ func (w *inputWidget) view(cols, _ int) frame {
 }
 
 // clipWindow returns the buffer range [lo,hi) that fits avail cells while
-// keeping the cursor on screen. The window always leaves one cell after
-// the cursor, so the cursor never sits in the terminal's last column.
+// keeping the cursor on screen. It allows avail-1 cells of text before the
+// cursor and one cell for the cursor itself, so a rune wider than avail-1
+// cannot be shown; view passes at least minEdit cells to keep the rune just
+// typed visible. The cursor can still land on the last cell of the line.
 func clipWindow(buf []rune, cursor, avail int) (lo, hi int) {
 	// Walk back from the cursor until avail-1 cells are used
 	w := 0

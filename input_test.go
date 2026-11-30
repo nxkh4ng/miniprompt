@@ -37,8 +37,8 @@ func TestInputView(t *testing.T) {
 		{
 			name:    "placeholder cut to cols",
 			in:      Input{Label: "Name", Placeholder: "abcdefgh"},
-			cols:    10,
-			want:    "? Name " + sgrDim + "abc" + sgrReset, // avail = 10-7 = 3
+			cols:    12,
+			want:    "? Name " + sgrDim + "abcde" + sgrReset, // avail = 12-7 = 5
 			wantCol: 7,
 		},
 		{
@@ -351,5 +351,158 @@ func TestInputRunWithNotTerminal(t *testing.T) {
 	_, err := Input{Label: "Name"}.RunWith(strings.NewReader("x"), &out)
 	if !errors.Is(err, ErrNotTerminal) {
 		t.Fatalf("err = %v; want ErrNotTerminal", err)
+	}
+}
+
+// TestInputViewLongHeader pins that the header is cut before the prefix is
+// measured, so a long label or glyph cannot hide the rune just typed or push
+// the row past cols.
+func TestInputViewLongHeader(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      Input
+		keys    string
+		want    string
+		wantCol int
+	}{
+		{
+			name:    "normal label unchanged",
+			in:      Input{Label: "Name"},
+			keys:    "x",
+			want:    "? Name x",
+			wantCol: 8,
+		},
+		{
+			name:    "label leaves one cell",
+			in:      Input{Label: strings.Repeat("L", 16)},
+			keys:    "x",
+			want:    "? " + strings.Repeat("L", 13) + "x", // budget = 20-5 = 15
+			wantCol: 16,
+		},
+		{
+			name:    "long label",
+			in:      Input{Label: strings.Repeat("L", 40)},
+			keys:    "x",
+			want:    "? " + strings.Repeat("L", 13) + "x",
+			wantCol: 16,
+		},
+		{
+			name:    "wide rune",
+			in:      Input{Label: strings.Repeat("L", 16)},
+			keys:    "世界",
+			want:    "? " + strings.Repeat("L", 13) + "世界",
+			wantCol: 19,
+		},
+		{
+			name:    "long glyph",
+			in:      Input{Glyphs: Glyphs{Pending: strings.Repeat("名", 20)}, Label: "Name"},
+			keys:    "x",
+			want:    strings.Repeat("名", 7) + "x", // cut never splits a two-cell rune
+			wantCol: 15,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newInputWidget(tt.in)
+			for _, r := range tt.keys {
+				w.handle(event{kind: evRune, r: r})
+			}
+
+			f := w.view(20, defaultRows)
+			if f.lines[0] != tt.want {
+				t.Fatalf("line = %q; want %q", f.lines[0], tt.want)
+			}
+
+			if got := displayWidth(f.lines[0]); got > 20 {
+				t.Fatalf("width = %d; want <= 20", got)
+			}
+
+			if f.cursorCol != tt.wantCol {
+				t.Fatalf("cursorCol = %d; want %d", f.cursorCol, tt.wantCol)
+			}
+		})
+	}
+}
+
+// TestInputViewLongLabelPlaceholder pins that the placeholder is cut to the
+// window the cut header leaves, not to zero.
+func TestInputViewLongLabelPlaceholder(t *testing.T) {
+	w := newInputWidget(Input{Label: strings.Repeat("L", 16), Placeholder: "abcdefgh"})
+
+	f := w.view(20, defaultRows)
+	want := "? " + strings.Repeat("L", 13) + sgrDim + "abcde" + sgrReset
+	if f.lines[0] != want {
+		t.Fatalf("line = %q; want %q", f.lines[0], want)
+	}
+
+	if f.cursorCol != 15 {
+		t.Fatalf("cursorCol = %d; want 15", f.cursorCol)
+	}
+}
+
+// TestInputViewLongLabelSelection pins that a selection is clipped to the
+// editing window, not to the full terminal width.
+func TestInputViewLongLabelSelection(t *testing.T) {
+	w := newInputWidget(Input{Label: strings.Repeat("L", 16)})
+	w.ed.insertText(strings.Repeat("ab", 40))
+	w.handle(event{kind: evSelectAll})
+
+	f := w.view(20, defaultRows)
+	want := "? " + strings.Repeat("L", 13) + sgrReverse + "abab" + sgrReset
+	if f.lines[0] != want {
+		t.Fatalf("line = %q; want %q", f.lines[0], want)
+	}
+
+	if f.cursorCol != 19 {
+		t.Fatalf("cursorCol = %d; want 19", f.cursorCol)
+	}
+}
+
+// TestInputViewNarrowTerminalCutsLabel pins the minEdit trade-off: with five
+// cells reserved for the line, a normal label is cut on a 10-column terminal.
+func TestInputViewNarrowTerminalCutsLabel(t *testing.T) {
+	w := newInputWidget(Input{Label: "Name"})
+	w.handle(event{kind: evRune, r: 'x'})
+
+	f := w.view(10, defaultRows)
+	if f.lines[0] != "? Namx" {
+		t.Fatalf("line = %q; want %q", f.lines[0], "? Namx")
+	}
+
+	if f.cursorCol != 6 {
+		t.Fatalf("cursorCol = %d; want 6", f.cursorCol)
+	}
+}
+
+// TestInputViewFitsWidth pins the invariants for every narrow width: the row
+// never exceeds cols and the cursor always stays on it. Buffers are typed
+// without a selection, so the lines contain no ANSI and displayWidth applies.
+func TestInputViewFitsWidth(t *testing.T) {
+	labels := []string{
+		"",
+		"Name",
+		strings.Repeat("L", 16),
+		strings.Repeat("L", 40),
+		strings.Repeat("名", 20),
+	}
+	buffers := []string{"", "x", "世界", strings.Repeat("ab", 40)}
+
+	for _, label := range labels {
+		for _, buf := range buffers {
+			for cols := 1; cols <= 40; cols++ {
+				w := newInputWidget(Input{Label: label})
+				w.ed.insertText(buf)
+
+				f := w.view(cols, defaultRows)
+				if got := displayWidth(f.lines[0]); got > cols {
+					t.Fatalf("label=%q buf=%q cols=%d: width = %d", label, buf, cols, got)
+				}
+
+				if f.cursorCol < 0 || f.cursorCol >= cols {
+					t.Fatalf("label=%q buf=%q cols=%d: cursorCol = %d", label, buf, cols, f.cursorCol)
+				}
+			}
+		}
 	}
 }
