@@ -62,11 +62,13 @@ func TestDoneText(t *testing.T) {
 		value string
 		want  string
 	}{
-		{"default", Glyphs{}, "Name", "Alice", "✓ Name Alice"},
-		{"hidden", Glyphs{Done: " "}, "Name", "Alice", "Name Alice"},
-		{"custom", Glyphs{Done: "[✓]"}, "Name", "Alice", "[✓] Name Alice"},
-		{"label newline", Glyphs{}, "Na\nme", "Alice", "✓ Na me Alice"},
-		{"value tab", Glyphs{}, "Name", "Al\tice", "✓ Name Al ice"},
+		{"default", Glyphs{}, "Name", "Alice", "✓ Name: Alice"},
+		{"hidden", Glyphs{Done: " "}, "Name", "Alice", "Name: Alice"},
+		{"custom", Glyphs{Done: "[✓]"}, "Name", "Alice", "[✓] Name: Alice"},
+		{"label newline", Glyphs{}, "Na\nme", "Alice", "✓ Na me: Alice"},
+		{"value tab", Glyphs{}, "Name", "Al\tice", "✓ Name: Al ice"},
+		{"empty label", Glyphs{}, "", "Alice", "✓ Alice"},
+		{"label already has colon", Glyphs{}, "Name:", "Alice", "✓ Name: Alice"},
 	}
 
 	for _, tt := range tests {

@@ -261,12 +261,16 @@ func TestInputViewSelectionClipped(t *testing.T) {
 func TestRunInputSubmit(t *testing.T) {
 	var out strings.Builder
 
-	got, err := run(newInputWidget(Input{Label: "Name"}), strings.NewReader("Alice\r"), &out)
+	got, err := run(
+		newInputWidget(Input{Label: "Name"}),
+		strings.NewReader("Alice\r"),
+		&out,
+	)
 	if err != nil || got != "Alice" {
 		t.Fatalf("run = %q, %v; want Alice, nil", got, err)
 	}
 
-	if !strings.HasSuffix(out.String(), "\r✓ Name Alice\x1b[K\r\n") {
+	if !strings.HasSuffix(out.String(), "\r✓ Name: Alice\x1b[K\r\n") {
 		t.Fatalf("out = %q; want the final line", out.String())
 	}
 }

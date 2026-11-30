@@ -84,9 +84,21 @@ func headerText(g Glyphs, label string) string {
 }
 
 // doneText renders the final line left in the transcript after a submit.
-// label and value are flattened to one line.
+// label and value are flattened to one line. A non-empty label gets one colon;
+// an empty label is omitted, leaving the glyph and value.
 func doneText(g Glyphs, label, value string) string {
-	return glyphText(g.Done, "✓") + oneLine(label) + " " + oneLine(value)
+	label = oneLine(label)
+	value = oneLine(value)
+
+	if label == "" {
+		return glyphText(g.Done, "✓") + value
+	}
+
+	if !strings.HasSuffix(label, ":") {
+		label += ":"
+	}
+
+	return glyphText(g.Done, "✓") + label + " " + value
 }
 
 // failText renders the footer for a rejected submit.

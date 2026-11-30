@@ -243,7 +243,7 @@ func TestInputPTYSubmit(t *testing.T) {
 		t.Fatalf("RunWith = %q, %v; want Alice, nil", s.value, s.err)
 	}
 
-	s.out.waitFor(t, "✓ Name Alice")
+	s.out.waitFor(t, "✓ Name: Alice")
 
 	// liveSession really enabled and disabled bracketed paste around the run.
 	s.out.waitFor(t, pasteEnable)
@@ -273,7 +273,7 @@ func TestInputPTYValidate(t *testing.T) {
 		t.Fatalf("RunWith = %q, %v; want Ab, nil", s.value, s.err)
 	}
 
-	s.out.waitFor(t, "✓ Name Ab")
+	s.out.waitFor(t, "✓ Name: Ab")
 }
 
 func TestInputPTYCancel(t *testing.T) {
