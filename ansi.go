@@ -10,6 +10,10 @@ const (
 
 	// ansiClearLine clears from the cursor to the end of the row.
 	ansiClearLine = ansiCSI + "K"
+
+	// ansiCursorHide and ansiCursorShow control the hardware cursor.
+	ansiCursorHide = ansiCSI + "?25l"
+	ansiCursorShow = ansiCSI + "?25h"
 )
 
 // ANSI SGR sequences used by the renderer.

@@ -103,5 +103,11 @@ func liveSession[T any](r, w *os.File, wd widget[T]) (T, error) {
 		_, _ = io.WriteString(w, pasteDisable)
 	}()
 
+	// Best effort; a prompt may have hidden the cursor and then failed
+	// before screen.finish or screen.clear could show it again.
+	defer func() {
+		_, _ = io.WriteString(w, ansiCursorShow)
+	}()
+
 	return run(wd, r, w)
 }

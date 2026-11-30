@@ -256,6 +256,57 @@ func TestScreenClear(t *testing.T) {
 	}
 }
 
+func TestScreenCursorHidden(t *testing.T) {
+	var out strings.Builder
+
+	s := &screen{w: &out}
+	if err := s.draw(frame{lines: []string{"a"}, cursorHidden: true}); err != nil {
+		t.Fatalf("draw: %v", err)
+	}
+	if !strings.HasPrefix(out.String(), ansiCursorHide) {
+		t.Fatalf("out = %q; want hide sequence first", out.String())
+	}
+	if !s.hidden {
+		t.Fatal("screen.hidden = false; want true")
+	}
+
+	before := strings.Count(out.String(), ansiCursorHide)
+	if err := s.draw(frame{lines: []string{"b"}, cursorHidden: true}); err != nil {
+		t.Fatalf("second draw: %v", err)
+	}
+	if got := strings.Count(out.String(), ansiCursorHide); got != before {
+		t.Fatalf("hide count = %d; want %d", got, before)
+	}
+
+	if err := s.finish([]string{"done"}); err != nil {
+		t.Fatalf("finish: %v", err)
+	}
+	if !strings.Contains(out.String(), ansiCursorShow) {
+		t.Fatalf("out = %q; want show sequence", out.String())
+	}
+	if s.hidden {
+		t.Fatal("screen.hidden = true after finish; want false")
+	}
+}
+
+func TestScreenCursorShownOnClear(t *testing.T) {
+	var out strings.Builder
+
+	s := &screen{w: &out}
+	if err := s.draw(frame{lines: []string{"a"}, cursorHidden: true}); err != nil {
+		t.Fatalf("draw: %v", err)
+	}
+	if err := s.clear(); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if !strings.Contains(out.String(), ansiCursorShow) {
+		t.Fatalf("out = %q; want show sequence", out.String())
+	}
+	if s.hidden {
+		t.Fatal("screen.hidden = true after clear; want false")
+	}
+}
+
 // TestScreenWriteError pins that a failing writer is reported, not swallowed.
 func TestScreenWriteError(t *testing.T) {
 	s := &screen{w: errWriter{err: errors.New("write failed")}}

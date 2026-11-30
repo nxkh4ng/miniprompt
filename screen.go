@@ -20,6 +20,9 @@ type screen struct {
 
 	// cursorRow is the row inside the block that holds the cursor, 0-based.
 	cursorRow int
+
+	// hidden reports whether the hardware cursor is currently hidden.
+	hidden bool
 }
 
 // draw repaints the reserved block with f.
@@ -38,6 +41,15 @@ func (s *screen) draw(f frame) error {
 	cursorRow := min(max(f.cursorRow, 0), lastRow)
 
 	var sb strings.Builder
+
+	if f.cursorHidden != s.hidden {
+		if f.cursorHidden {
+			sb.WriteString(ansiCursorHide)
+		} else {
+			sb.WriteString(ansiCursorShow)
+		}
+		s.hidden = f.cursorHidden
+	}
 
 	moveUp(&sb, s.cursorRow)
 	sb.WriteString("\r")
@@ -100,6 +112,11 @@ func (s *screen) finish(lines []string) error {
 		sb.WriteString("\r\n")
 	}
 
+	if s.hidden {
+		sb.WriteString(ansiCursorShow)
+		s.hidden = false
+	}
+
 	s.height, s.cursorRow = 0, 0
 	_, err := io.WriteString(s.w, sb.String())
 	return err
@@ -121,10 +138,14 @@ func (s *screen) clear() error {
 			sb.WriteString("\r\n")
 		}
 	}
-
 	sb.WriteString(ansiClearLine)
-	s.height, s.cursorRow = 0, 0
 
+	if s.hidden {
+		sb.WriteString(ansiCursorShow)
+		s.hidden = false
+	}
+
+	s.height, s.cursorRow = 0, 0
 	_, err := io.WriteString(s.w, sb.String())
 	return err
 }
