@@ -35,6 +35,27 @@ if err != nil {
 fmt.Printf("Name %q\n", name)
 ```
 
+### Select:
+
+```go
+city, err := miniprompt.Select[string]{
+	Label: "City",
+	Options: []string{
+		"HCM",
+		"Ha Noi",
+		"Da Nang",
+	},
+	MaxItems: 5,
+	Pointer:  ">",
+}.Run()
+if err != nil {
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(1)
+}
+
+fmt.Printf("City %q\n", city)
+```
+
 ## Validation
 
 `Validate` runs on submit. Returning an error keeps the prompt open and shows
@@ -49,27 +70,6 @@ Validate: func(s string) error {
 	return nil
 },
 ```
-
-## Keys
-
-| Key                    | Action                                               |
-| ---------------------- | ---------------------------------------------------- |
-| Enter                  | submit                                               |
-| Ctrl+C                 | cancel, returns `ErrCanceled`                        |
-| Esc                    | not a cancel key; a lone Esc waits for a sequence    |
-| Left, Right, Home, End | move the cursor                                      |
-| Ctrl+Left, Ctrl+Right  | jump word by word                                    |
-| Backspace, Delete      | delete one rune                                      |
-| Ctrl+W, Ctrl+Delete    | delete the word before or after the cursor           |
-| Ctrl+A                 | select all; typing or pasting replaces the selection |
-| paste                  | bracketed paste; a pasted newline becomes a space    |
-
-Home and End also decode the `ESC[1~`, `ESC[4~`, `ESC[7~` and `ESC[8~` variants
-sent by the Linux console, screen, tmux and rxvt.
-
-Esc alone is not a cancel key: ESC only starts an ANSI sequence, and the
-decoder waits for the rest instead of guessing with a timeout. Ctrl+C is the
-cancel key; a widget that wants Esc-to-cancel should use Ctrl+C.
 
 ## Signals
 
@@ -127,8 +127,12 @@ is not a process signal. There is no context-aware API yet.
   are not supported: they show up as literal text.
 - A label is cut when the terminal is too narrow to show it beside the
   edit line, so the typed text stays visible.
-- The final transcript line is cut to the terminal width, so a long submitted
-  value is shown truncated; `Run` still returns the full value.
+- The final transcript line is `✓ Label: value` and is cut to the terminal
+  width, so a long submitted value is shown truncated; `Run` still returns the
+  full value.
+- Select options are formatted with `fmt.Sprint`; implement `fmt.Stringer` for
+  custom labels. PageUp/PageDown are not handled yet, and Select hides the
+  hardware cursor while it is open.
 - The terminal size is read again on every key. Resizing while the prompt is
   idle redraws at the next key; there is no SIGWINCH handler.
 - No SIGTERM or SIGINT handler; the app must restore the terminal itself, as

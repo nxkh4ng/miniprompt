@@ -18,7 +18,8 @@
 // and glyphs. Every widget must hold:
 //
 //   - view describes the current state and must not mutate the widget.
-//     Scrolling and other state changes happen in handle.
+//     Persistent state changes happen in handle; a paginated widget may derive
+//     its viewport from cols and rows.
 //
 //   - view receives cols and rows, the terminal size in cells. Every element
 //     of lines fits cols cells; a widget cuts its own content with cut,
@@ -31,6 +32,10 @@
 //   - cursorRow indexes lines, never the footer. The screen clamps it,
 //     but a widget that relies on the clamp has a bug.
 //
+//   - cursorHidden hides the hardware cursor while the block is open. A
+//     widget that draws its own pointer, such as Select, sets it; the screen
+//     shows the cursor again on submit, cancel and error exit.
+//
 //   - footer is plain text, drawn on one row below lines. The engine flattens
 //     control runes to spaces and cuts it to cols-1, so it cannot trigger a
 //     deferred wrap or add a row.
@@ -38,17 +43,26 @@
 //   - final returns the transcript rows left after a submit. They are plain
 //     text: the engine flattens control runes and cuts each row to cols-1, so
 //     a long value cannot wrap. A transcript may therefore show a cut value,
-//     but the value returned to the caller is never cut.
+//     but the value returned to the caller is never cut. The normal form is
+//     "✓ Label: value"; an empty label omits the colon.
 //
 // # Text fields
 //
-// Label, Placeholder and the three Glyphs fields are plain text drawn on one
+// Label, Placeholder, Glyphs and Select.Pointer are plain text drawn on one
 // line. A label is cut when the terminal is too narrow to show it beside the
 // edit line, so the text being typed always has room. The engine replaces
 // control runes such as newline, tab and ESC with spaces before drawing them,
 // so a stray byte cannot break the block layout or move the cursor; ANSI
 // escapes are not supported and show up as ordinary characters. The submitted
 // value on the final line is flattened and cut the same way.
+//
+// # Select
+//
+// Select renders a header and a scrolling list. Options are displayed with
+// fmt.Sprint; implement fmt.Stringer for a custom label. MaxItems limits the
+// visible rows, Pointer changes the selected-row prefix, and the hardware
+// cursor is hidden. A non-empty Label is followed by a colon, and the final
+// line is "✓ Label: value".
 //
 // # Glyphs
 //
@@ -66,14 +80,18 @@
 // than guessing with a timeout. Widgets that want Esc-to-cancel should use
 // Ctrl+C as the cancel key.
 //
+// Select uses Up/Down, Home/End, Enter and Ctrl+C. PageUp/PageDown are not
+// handled yet.
+//
 // # Errors
 //
 // Ctrl+C keeps the block visible, moves the cursor below it, clears the row
-// there and returns ErrCanceled. If either stream is not a terminal the
-// prompt returns ErrNotTerminal: prompts are live and there is no pipe
-// fallback, so scripts and CI fail loudly instead of receiving a silent
-// empty value. A read error such as a closed stdin is returned wrapped. On
-// any error the returned value is the zero value.
+// there and returns ErrCanceled. A Select with no options returns ErrNoOptions
+// before checking the streams. If either stream is not a terminal the prompt
+// returns ErrNotTerminal: prompts are live and there is no pipe fallback, so
+// scripts and CI fail loudly instead of receiving a silent empty value. A read
+// error such as a closed stdin is returned wrapped. On any error the returned
+// value is the zero value.
 //
 // Cleanup is best effort: if restoring the terminal or disabling bracketed
 // paste fails, the error is ignored. The terminal may already be gone, and a
