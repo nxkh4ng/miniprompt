@@ -90,52 +90,6 @@ Validate: func(s string) error {
 },
 ```
 
-## Signals
-
-Deferred cleanup restores terminal mode on a normal return and while a panic
-unwinds. It does not run when the process exits, including `os.Exit`, SIGTERM,
-SIGINT and SIGKILL. The library installs no signal handler and never exits the
-process: the application owns its signal policy.
-
-If your app may receive SIGTERM or SIGINT, save the terminal state before `Run`
-and restore it from your own handler. Use the same reader file you pass to
-`RunWith`. SIGKILL cannot be caught.
-
-```go
-state, err := term.GetState(int(os.Stdin.Fd()))
-if err != nil {
-	panic(err)
-}
-
-sig := make(chan os.Signal, 1)
-done := make(chan struct{})
-signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
-defer func() {
-	signal.Stop(sig)
-	close(done)
-}()
-
-go func() {
-	select {
-	case <-sig:
-		_ = term.Restore(int(os.Stdin.Fd()), state)
-		_, _ = os.Stdout.WriteString("\x1b[?2004l") // disable bracketed paste
-		os.Exit(1)
-	case <-done:
-	}
-}()
-
-name, err := miniprompt.Input{Label: "Name"}.Run()
-if err != nil {
-	panic(err)
-}
-
-fmt.Printf("Name %q\n", name)
-```
-
-Ctrl+C inside a running prompt is read as a key and returns `ErrCanceled`; it
-is not a process signal. There is no context-aware API yet.
-
 ## Limits
 
 - Width is measured per rune. A ZWJ emoji such as `👨‍👩‍👧` counts as 6 cells
@@ -150,13 +104,12 @@ is not a process signal. There is no context-aware API yet.
   width, so a long submitted value is shown truncated; `Run` still returns the
   full value.
 - Select options are formatted with `fmt.Sprint`; implement `fmt.Stringer` for
-  custom labels. PageUp/PageDown are not handled yet, and Select hides the
+  custom labels. `PageUp`/`PageDown` are not handled yet, and Select hides the
   hardware cursor while it is open.
 - The terminal size is read again on every key. Resizing while the prompt is
-  idle redraws at the next key; there is no SIGWINCH handler.
-- No SIGTERM or SIGINT handler; the app must restore the terminal itself, as
-  described in [Signals](#signals).
-- No context; Ctrl+C is the only cancellation while a prompt runs.
+  idle redraws at the next key; there is no `SIGWINCH` handler.
+- No `SIGTERM` or `SIGINT` handler; the app must restore the terminal itself.
+- No context; `Ctrl+C` is the only cancellation while a prompt runs.
 - No history, no completion, no password masking, no multi-line input.
 
 ## Platform
