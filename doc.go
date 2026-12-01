@@ -8,9 +8,9 @@
 //
 // The package has two layers. The engine: decoder, editor, width, render,
 // screen, driver, terminal - is shared by every prompt and never names one.
-// Widgets own the prompt state and live one per file: input.go, select.go,
-// confirm.go and multi_select.go. Widget-specific errors, such as a select
-// without options, are defined next to their widget, not in errors.go.
+// Widgets own the prompt state and live one per file: input.go, select.go and
+// multiselect.go. Errors shared by more than one widget, such as ErrNoOptions,
+// live in errors.go; an error specific to one widget stays next to it.
 //
 // # The widget contract
 //
@@ -48,13 +48,14 @@
 //
 // # Text fields
 //
-// Label, Placeholder, Glyphs and Select.Pointer are plain text drawn on one
-// line. A label is cut when the terminal is too narrow to show it beside the
-// edit line, so the text being typed always has room. The engine replaces
-// control runes such as newline, tab and ESC with spaces before drawing them,
-// so a stray byte cannot break the block layout or move the cursor; ANSI
-// escapes are not supported and show up as ordinary characters. The submitted
-// value on the final line is flattened and cut the same way.
+// Label, Placeholder, Glyphs, Select.Pointer and MultiSelect.Pointer are plain
+// text drawn on one line, and so are the marks of MultiSelect.Box. A label is
+// cut when the terminal is too narrow to show it beside the edit line, so the
+// text being typed always has room. The engine replaces control runes such as
+// newline, tab and ESC with spaces before drawing them, so a stray byte cannot
+// break the block layout or move the cursor; ANSI escapes are not supported and
+// show up as ordinary characters. The submitted value on the final line is
+// flattened and cut the same way.
 //
 // # Select
 //
@@ -63,6 +64,17 @@
 // visible rows, Pointer changes the selected-row prefix, and the hardware
 // cursor is hidden. A non-empty Label is followed by a colon, and the final
 // line is "✓ Label: value".
+//
+// # MultiSelect
+//
+// MultiSelect renders the same header and scrolling list as Select, with a
+// checkbox before each option. Space toggles the current option; the result is
+// the picked values in Options order, and nil when nothing is picked. Box
+// customises the checked and unchecked marks: the zero value draws "[x]" and
+// "[ ]", an empty field draws its default, and a single space hides that mark.
+// When both marks are hidden the checkbox column disappears. Validate runs on
+// submit with the picked values and is never called while toggling. The final
+// line is "✓ Label: a, b", or "✓ Label: (none)" when empty.
 //
 // # Glyphs
 //
@@ -80,13 +92,14 @@
 // than guessing with a timeout. Widgets that want Esc-to-cancel should use
 // Ctrl+C as the cancel key.
 //
-// Select uses Up/Down, Home/End, Enter and Ctrl+C. PageUp/PageDown are not
-// handled yet.
+// Select uses Up/Down, Home/End, Enter and Ctrl+C. MultiSelect adds Space to
+// toggle an option. PageUp/PageDown are not handled yet.
 //
 // # Errors
 //
 // Ctrl+C keeps the block visible, moves the cursor below it, clears the row
-// there and returns ErrCanceled. A Select with no options returns ErrNoOptions
+// there and returns ErrCanceled. A Select or MultiSelect with no options
+// returns ErrNoOptions
 // before checking the streams. If either stream is not a terminal the prompt
 // returns ErrNotTerminal: prompts are live and there is no pipe fallback, so
 // scripts and CI fail loudly instead of receiving a silent empty value. A read

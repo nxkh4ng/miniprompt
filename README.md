@@ -14,7 +14,7 @@ Requires Go 1.26 or later.
 
 ## Widgets
 
-### Input:
+### Input
 
 ```go
 name, err := miniprompt.Input{
@@ -27,15 +27,9 @@ name, err := miniprompt.Input{
     return nil
   },
 }.Run()
-if err != nil {
-  fmt.Fprintln(os.Stderr, err)
-  os.Exit(1)
-}
-
-fmt.Printf("Name %q\n", name)
 ```
 
-### Select:
+### Select
 
 ```go
 city, err := miniprompt.Select[string]{
@@ -48,12 +42,28 @@ city, err := miniprompt.Select[string]{
 	MaxItems: 5,
 	Pointer:  ">",
 }.Run()
-if err != nil {
-	fmt.Fprintln(os.Stderr, err)
-	os.Exit(1)
-}
+```
 
-fmt.Printf("City %q\n", city)
+### MultiSelect
+
+```go
+genres, err := miniprompt.MultiSelect[string]{
+  Label:    "Music genres",
+  MaxItems: 5,
+  Options:  []string{
+    "Classic", "Pop", "Metal",
+    "Hi-tech", "Midtempo", "Jazz",
+  },
+  Validate: func(s []string) error {
+    if len(s) == 0 {
+      return errors.New("choose at least 1 genre")
+    }
+    if len(s) > 3 {
+      return errors.New("choose at most 3 genres")
+    }
+    return nil
+  },
+}.Run()
 ```
 
 ## Validation

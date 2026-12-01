@@ -5,6 +5,10 @@ import (
 	"unicode"
 )
 
+// optionIndent is the indent before the pointer or its padding, shared by the
+// list widgets Select and MultiSelect.
+const optionIndent = "  "
+
 // Glyphs are the leading symbols for the three states every prompt shares:
 // waiting for input, accepted, and rejected.
 //
@@ -109,6 +113,25 @@ func doneText(g Glyphs, label, value string) string {
 // width, so a validator returning a multi-line message cannot break the block.
 func failText(g Glyphs, err error) string {
 	return glyphText(g.Fail, "✗") + oneLine(err.Error())
+}
+
+// optionPointer returns the prefix that marks the cursor row: it defaults to
+// "> ", gains a trailing space when missing, and is cut to cols-1 cells.
+func optionPointer(pointer string, cols int) string {
+	pointer = oneLine(pointer)
+	if pointer == "" {
+		pointer = "> "
+	} else if !strings.HasSuffix(pointer, " ") {
+		pointer += " "
+	}
+
+	return cut(pointer, max(cols-1, 0))
+}
+
+// optionPad returns spaces as wide as pointer, so a row without the cursor
+// lines up with the cursor row.
+func optionPad(pointer string) string {
+	return strings.Repeat(" ", displayWidth(pointer))
 }
 
 // oneLine replaces control runes with spaces so a message containing

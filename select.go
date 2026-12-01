@@ -1,18 +1,11 @@
 package miniprompt
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 )
-
-// selectOptionIndent is the indent before the pointer or its padding.
-const selectOptionIndent = "  "
-
-// ErrNoOptions is returned when Select has no options.
-var ErrNoOptions = errors.New("miniprompt: no options")
 
 // Select prompts the user to choose one of Options.
 //
@@ -104,14 +97,8 @@ func (w *selectWidget[T]) view(cols, rows int) frame {
 		)
 	}
 
-	pointer := oneLine(w.in.Pointer)
-	if pointer == "" {
-		pointer = "> "
-	} else if !strings.HasSuffix(pointer, " ") {
-		pointer += " "
-	}
-	pointer = cut(pointer, max(cols-1, 0))
-	pad := strings.Repeat(" ", displayWidth(pointer))
+	pointer := optionPointer(w.in.Pointer, cols)
+	pad := optionPad(pointer)
 
 	label := w.in.Label
 	if label != "" && !strings.HasSuffix(label, ":") {
@@ -128,9 +115,9 @@ func (w *selectWidget[T]) view(cols, rows int) frame {
 	)
 
 	for i := offset; i < len(w.in.Options) && len(lines) <= maxItems; i++ {
-		prefix := selectOptionIndent + pad
+		prefix := optionIndent + pad
 		if i == w.selected {
-			prefix = selectOptionIndent + pointer
+			prefix = optionIndent + pointer
 		}
 
 		lines = append(
@@ -147,7 +134,7 @@ func (w *selectWidget[T]) view(cols, rows int) frame {
 	if maxItems > 0 && len(w.in.Options) > 0 {
 		cursorRow = 1 + w.selected - offset
 		cursorCol = min(
-			displayWidth(selectOptionIndent+pointer),
+			displayWidth(optionIndent+pointer),
 			max(cols-1, 0),
 		)
 	}
