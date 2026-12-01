@@ -8,9 +8,10 @@
 //
 // The package has two layers. The engine: decoder, editor, width, render,
 // screen, driver, terminal - is shared by every prompt and never names one.
-// Widgets own the prompt state and live one per file: input.go, select.go and
-// multiselect.go. Errors shared by more than one widget, such as ErrNoOptions,
-// live in errors.go; an error specific to one widget stays next to it.
+// Widgets own the prompt state and live one per file: input.go, select.go,
+// multiselect.go and confirm.go. Errors shared by more than one widget, such
+// as ErrNoOptions, live in errors.go; an error specific to one widget stays
+// next to it.
 //
 // # The widget contract
 //
@@ -76,6 +77,15 @@
 // submit with the picked values and is never called while toggling. The final
 // line is "✓ Label: a, b", or "✓ Label: (none)" when empty.
 //
+// # Confirm
+//
+// Confirm asks a yes-or-no question on one row: the pending glyph, the label as
+// written, and a hint such as "(y/N)" whose capital letter marks the default.
+// y or n submits at once, Enter submits Default, and Ctrl+C cancels; case does
+// not matter, and any other key leaves the prompt open. The final line is
+// "✓ Label: Yes" or "✓ Label: No". Label is drawn as written, so include the
+// question mark yourself.
+//
 // # Glyphs
 //
 // Glyphs are the leading symbols of the three states every prompt shares:
@@ -93,7 +103,8 @@
 // Ctrl+C as the cancel key.
 //
 // Select uses Up/Down, Home/End, Enter and Ctrl+C. MultiSelect adds Space to
-// toggle an option. PageUp/PageDown are not handled yet.
+// toggle an option. Confirm uses y, n, Enter and Ctrl+C. PageUp/PageDown are
+// not handled yet.
 //
 // # Errors
 //

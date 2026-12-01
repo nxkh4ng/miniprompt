@@ -66,6 +66,15 @@ genres, err := miniprompt.MultiSelect[string]{
 }.Run()
 ```
 
+### Confirm
+
+```go
+ok, err := miniprompt.Confirm{
+  Label:   "Continue?",
+  Default: true, // Enter means yes; the hint shows "(Y/n)"
+}.Run()
+```
+
 ## Validation
 
 `Validate` runs on submit. Returning an error keeps the prompt open and shows
