@@ -104,7 +104,7 @@ func TestDecodeKeyControl(t *testing.T) {
 		0x17: evKillWordLeft,
 	}
 
-	for b := 0; b <= 0xff; b++ {
+	for b := range 0x100 {
 		// ESC starts a multi-byte sequence, covered by the escape tests.
 		if b == 0x1b {
 			continue
@@ -582,7 +582,7 @@ func TestDecoderEmptyChunk(t *testing.T) {
 
 func TestDecodeKeyAlwaysConsumes(t *testing.T) {
 	// Contract: needMore == false must mean used >= 1, otherwise decode loops forever.
-	for b := 0; b <= 0xff; b++ {
+	for b := range 0x100 {
 		_, used, needMore := decodeKey([]byte{byte(b)})
 		if !needMore && used < 1 {
 			t.Fatalf("byte %#02x: used=%d with needMore=false", b, used)
