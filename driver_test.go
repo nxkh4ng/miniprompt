@@ -73,10 +73,11 @@ func TestRunSubmit(t *testing.T) {
 	}
 }
 
-// TestRunReadsSizeEachEvent pins that run re-reads the terminal size after
-// every event and passes both dimensions to view.
+// TestRunReadsSizeEachEvent pins that run reads the terminal size before
+// every event and passes both dimensions to view. The cancel event reads too,
+// because a resize sends no event of its own before Ctrl+C.
 func TestRunReadsSizeEachEvent(t *testing.T) {
-	sizes := [][2]int{{80, 24}, {20, 3}}
+	sizes := [][2]int{{80, 24}, {20, 3}, {20, 3}}
 	calls := 0
 
 	size := func() (int, int) {
@@ -99,8 +100,67 @@ func TestRunReadsSizeEachEvent(t *testing.T) {
 		t.Fatalf("err = %v; want ErrCanceled", err)
 	}
 
-	if !slices.Equal(f.sizes, sizes) {
-		t.Fatalf("view sizes = %v; want %v", f.sizes, sizes)
+	// view runs for the initial draw and the redraw, not for cancel.
+	if !slices.Equal(f.sizes, sizes[:2]) {
+		t.Fatalf("view sizes = %v; want %v", f.sizes, sizes[:2])
+	}
+}
+
+// TestRunHeightShrinkSubmit pins issue #16 on the submit path: a resize right
+// before Enter reaches both view and finish, so the final line is still drawn
+// without replaying the old block height.
+func TestRunHeightShrinkSubmit(t *testing.T) {
+	vt := &virtualTerm{cols: 80, height: 10}
+	wd := newSelectWidget(Select[string]{
+		Label:   "City",
+		Options: []string{"HCM", "Ha Noi", "Da Nang", "Hai Phong"},
+	})
+
+	got, err := runWithSize(
+		wd,
+		strings.NewReader("\r"),
+		vt,
+		sizeSeq(vt, [][2]int{{80, 10}, {30, 3}}),
+	)
+	if err != nil || got != "HCM" {
+		t.Fatalf("runWithSize = %q, %v; want HCM, nil", got, err)
+	}
+
+	if vt.scrolls > 1 {
+		t.Fatalf("scrolls = %d; want <= 1", vt.scrolls)
+	}
+
+	if grid := vt.grid(); !slices.Contains(grid, "✓ City: HCM") {
+		t.Fatalf("screen = %q; want the final line", grid)
+	}
+}
+
+// TestRunHeightShrinkCancel pins that cancel after a shrink still keeps the
+// visible block and moves below it without replaying the old block height.
+func TestRunHeightShrinkCancel(t *testing.T) {
+	vt := &virtualTerm{cols: 80, height: 10}
+	wd := newSelectWidget(Select[string]{
+		Label:   "City",
+		Options: []string{"HCM", "Ha Noi", "Da Nang", "Hai Phong"},
+	})
+
+	_, err := runWithSize(
+		wd,
+		strings.NewReader("\x03"),
+		vt,
+		sizeSeq(vt, [][2]int{{80, 10}, {30, 3}}),
+	)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	if vt.scrolls != 1 {
+		t.Fatalf("scrolls = %d; want 1", vt.scrolls)
+	}
+
+	grid := vt.grid()
+	if len(grid) == 0 || grid[0] == "" {
+		t.Fatalf("screen = %q; want the block still visible", grid)
 	}
 }
 
@@ -316,4 +376,21 @@ func failAfter(n int, boom error) io.Writer {
 
 		return len(p), nil
 	})
+}
+
+// sizeSeq returns a size function that resizes vt before reporting a new
+// height, so the terminal model matches what the driver is told.
+func sizeSeq(vt *virtualTerm, sizes [][2]int) func() (int, int) {
+	calls := 0
+
+	return func() (int, int) {
+		s := sizes[min(calls, len(sizes)-1)]
+		calls++
+
+		if s[1] != vt.height {
+			vt.resize(s[1])
+		}
+
+		return s[0], s[1]
+	}
 }

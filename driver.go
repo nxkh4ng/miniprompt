@@ -72,7 +72,7 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 	dec := &decoder{}
 
 	cols, rows := size()
-	if err := scr.draw(prepareFrame(wd.view(cols, rows), cols)); err != nil {
+	if err := scr.draw(prepareFrame(wd.view(cols, rows), cols), rows); err != nil {
 		return zero, err
 	}
 
@@ -85,9 +85,11 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 		}
 
 		for _, ev := range events {
+			cols, rows = size()
+
 			switch wd.handle(ev) {
 			case actCancel:
-				if err := scr.clear(); err != nil {
+				if err := scr.clear(rows); err != nil {
 					return zero, err
 				}
 				return zero, ErrCanceled
@@ -95,9 +97,6 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 			case actSubmit:
 				v, verr := wd.submit()
 				if verr != nil {
-					// Re-read the size, then draw the widget's frame
-					// with the rejection as the footer.
-					cols, rows = size()
 					f := wd.view(cols, rows)
 					f.footer = failText(wd.glyphs(), verr)
 
@@ -105,24 +104,20 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 					// leaving the last cell empty so it cannot trigger a
 					// deferred wrap. The prompt stays open after a rejected
 					// submit.
-					if err := scr.draw(prepareFrame(f, cols)); err != nil {
+					if err := scr.draw(prepareFrame(f, cols), rows); err != nil {
 						return zero, err
 					}
 
 					continue
 				}
 
-				// Re-read the width so the transcript is cut to the current
-				// terminal size. The caller still gets the full value.
-				cols, _ = size()
-				if err := scr.finish(prepareFinal(wd.final(v), cols)); err != nil {
+				if err := scr.finish(prepareFinal(wd.final(v), cols), rows); err != nil {
 					return zero, err
 				}
 				return v, nil
 			}
 
-			cols, rows = size()
-			if err := scr.draw(prepareFrame(wd.view(cols, rows), cols)); err != nil {
+			if err := scr.draw(prepareFrame(wd.view(cols, rows), cols), rows); err != nil {
 				return zero, err
 			}
 		}
