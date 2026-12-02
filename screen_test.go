@@ -22,33 +22,33 @@ func TestScreenDraw(t *testing.T) {
 		{
 			name:     "one row",
 			f:        frame{lines: []string{"? Name a"}, cursorCol: 8},
-			want:     "\r? Name a\x1b[K\x1b[9G",
+			want:     "\r\x1b[K? Name a\x1b[9G",
 			wantRows: 1,
 		},
 		{
 			name:     "footer only",
 			f:        frame{footer: "✗ no", cursorCol: 0},
-			want:     "\r✗ no\x1b[K\x1b[1G",
+			want:     "\r\x1b[K✗ no\x1b[1G",
 			wantRows: 1,
 		},
 		{
 			name:     "error row",
 			f:        frame{lines: []string{"? Name ab"}, footer: "✗ too short", cursorCol: 9},
 			prev:     1,
-			want:     "\r? Name ab\x1b[K\r\n✗ too short\x1b[K\x1b[1A\x1b[10G",
+			want:     "\r\x1b[K? Name ab\r\n\x1b[K✗ too short\x1b[1A\x1b[10G",
 			wantRows: 2,
 		},
 		{
 			name:     "clears the error row",
 			f:        frame{lines: []string{"? Name abc"}, cursorCol: 10},
 			prev:     2,
-			want:     "\r? Name abc\x1b[K\r\n\x1b[K\x1b[1A\x1b[11G",
+			want:     "\r\x1b[K? Name abc\r\n\x1b[K\x1b[1A\x1b[11G",
 			wantRows: 2,
 		},
 		{
 			name:     "cursor at column zero",
 			f:        frame{lines: []string{"Name "}, cursorCol: 0},
-			want:     "\rName \x1b[K\x1b[1G",
+			want:     "\r\x1b[KName \x1b[1G",
 			wantRows: 1,
 		},
 		{
@@ -58,7 +58,7 @@ func TestScreenDraw(t *testing.T) {
 				cursorRow: 1,
 				cursorCol: 2,
 			},
-			want:     "\rone\x1b[K\r\ntwo\x1b[K\r\nthree\x1b[K\x1b[1A\x1b[3G",
+			want:     "\r\x1b[Kone\r\n\x1b[Ktwo\r\n\x1b[Kthree\x1b[1A\x1b[3G",
 			wantRows: 3,
 			wantRow:  1,
 		},
@@ -71,7 +71,7 @@ func TestScreenDraw(t *testing.T) {
 			},
 			prev:     2,
 			prevRow:  1,
-			want:     "\x1b[1A\rone\x1b[K\r\ntwo\x1b[K\x1b[2G",
+			want:     "\x1b[1A\r\x1b[Kone\r\n\x1b[Ktwo\x1b[2G",
 			wantRows: 2,
 			wantRow:  1,
 		},
@@ -80,7 +80,7 @@ func TestScreenDraw(t *testing.T) {
 			f:        frame{lines: []string{"done"}, cursorCol: 4},
 			prev:     3,
 			prevRow:  2,
-			want:     "\x1b[2A\rdone\x1b[K\r\n\x1b[K\r\n\x1b[K\x1b[2A\x1b[5G",
+			want:     "\x1b[2A\r\x1b[Kdone\r\n\x1b[K\r\n\x1b[K\x1b[2A\x1b[5G",
 			wantRows: 3,
 		},
 	}
@@ -118,13 +118,13 @@ func TestScreenDrawClampsCursorRow(t *testing.T) {
 		{
 			name:    "too large",
 			f:       frame{lines: []string{"a", "b"}, cursorRow: 9, cursorCol: 1},
-			want:    "\ra\x1b[K\r\nb\x1b[K\x1b[2G",
+			want:    "\r\x1b[Ka\r\n\x1b[Kb\x1b[2G",
 			wantRow: 1,
 		},
 		{
 			name:    "negative",
 			f:       frame{lines: []string{"a", "b"}, cursorRow: -3, cursorCol: 1},
-			want:    "\ra\x1b[K\r\nb\x1b[K\x1b[1A\x1b[2G",
+			want:    "\r\x1b[Ka\r\n\x1b[Kb\x1b[1A\x1b[2G",
 			wantRow: 0,
 		},
 		{
@@ -132,13 +132,13 @@ func TestScreenDrawClampsCursorRow(t *testing.T) {
 			// it, so the cursor stops on the last body row instead.
 			name:    "footer row is not body",
 			f:       frame{lines: []string{"a", "b"}, footer: "✗ no", cursorRow: 2, cursorCol: 1},
-			want:    "\ra\x1b[K\r\nb\x1b[K\r\n✗ no\x1b[K\x1b[1A\x1b[2G",
+			want:    "\r\x1b[Ka\r\n\x1b[Kb\r\n\x1b[K✗ no\x1b[1A\x1b[2G",
 			wantRow: 1,
 		},
 		{
 			name:    "footer only keeps row zero",
 			f:       frame{footer: "✗ no", cursorRow: 9, cursorCol: 1},
-			want:    "\r✗ no\x1b[K\x1b[2G",
+			want:    "\r\x1b[K✗ no\x1b[2G",
 			wantRow: 0,
 		},
 	}
@@ -163,6 +163,27 @@ func TestScreenDrawClampsCursorRow(t *testing.T) {
 	}
 }
 
+// TestScreenDrawKeepsLastCellOfFullWidthRow pins issue #15: a full-width row
+// keeps its last cell. virtualTerm models deferred wrap, so the old order fails.
+func TestScreenDrawKeepsLastCellOfFullWidthRow(t *testing.T) {
+	line := "? Name nxkh4" // exactly 12 cells
+	vt := &virtualTerm{cols: 12}
+	s := &screen{w: vt}
+
+	if err := s.draw(frame{lines: []string{line}, cursorCol: 7}); err != nil {
+		t.Fatalf("draw: %v", err)
+	}
+
+	grid := vt.grid()
+	if len(grid) == 0 || grid[0] != line {
+		t.Fatalf("grid = %q; want first row %q", grid, line)
+	}
+
+	if vt.row != 0 || vt.col != 7 {
+		t.Fatalf("cursor = %d,%d; want 0,7", vt.row, vt.col)
+	}
+}
+
 func TestScreenFinish(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -174,20 +195,20 @@ func TestScreenFinish(t *testing.T) {
 		{
 			name:  "no previous block",
 			lines: []string{"done"},
-			want:  "\rdone\x1b[K\r\n",
+			want:  "\r\x1b[Kdone\r\n",
 		},
 		{
 			name:      "shrinks block",
 			height:    4,
 			cursorRow: 2,
 			lines:     []string{"done"},
-			want:      "\x1b[2A\rdone\x1b[K\r\n\x1b[K\r\n\x1b[K\r\n\x1b[K\x1b[2A",
+			want:      "\x1b[2A\r\x1b[Kdone\r\n\x1b[K\r\n\x1b[K\r\n\x1b[K\x1b[2A",
 		},
 		{
 			name:   "grows past the block",
 			height: 1,
 			lines:  []string{"a", "b"},
-			want:   "\ra\x1b[K\r\nb\x1b[K\r\n",
+			want:   "\r\x1b[Ka\r\n\x1b[Kb\r\n",
 		},
 		{
 			name:   "empty result",
@@ -428,12 +449,22 @@ func TestScreenFinishLeavesResult(t *testing.T) {
 // virtualTerm applies the cursor controls screen emits to a character grid,
 // so tests can assert what the user would see instead of raw escape bytes.
 //
+// cols is the terminal width in cells; zero means unbounded. When cols is set,
+// writing in the last column leaves the cursor wrap-pending: the next
+// printable rune starts a new row, and EL erases the cell under the cursor.
+// That is the behavior screen must avoid triggering with an EL after content.
+//
 // It understands only CSI n A, CSI n G and CSI K and treats every rune as one
 // cell, so it must not be used with wide or zero-width content.
 type virtualTerm struct {
 	rows [][]rune
+	cols int
 	row  int
 	col  int
+
+	// pending is set after writing in the last column. The next printable
+	// rune starts a new row, and EL erases the last cell.
+	pending bool
 }
 
 func (v *virtualTerm) Write(p []byte) (int, error) {
@@ -445,9 +476,11 @@ func (v *virtualTerm) Write(p []byte) (int, error) {
 			i = v.escape(s, i)
 		case '\r':
 			v.col = 0
+			v.pending = false
 			i++
 		case '\n':
 			v.row++
+			v.pending = false
 			i++
 		default:
 			r, size := utf8.DecodeRuneInString(s[i:])
@@ -480,18 +513,31 @@ func (v *virtualTerm) escape(s string, i int) int {
 	switch s[j] {
 	case 'A':
 		v.row = max(v.row-n, 0)
+		v.pending = false
 	case 'G':
 		v.col = n - 1
+		v.pending = false
 	case 'K':
-		if v.row < len(v.rows) && v.col < len(v.rows[v.row]) {
-			v.rows[v.row] = v.rows[v.row][:v.col]
+		col := v.col
+		if v.pending {
+			col = max(v.cols-1, 0)
 		}
+		if v.row < len(v.rows) && col < len(v.rows[v.row]) {
+			v.rows[v.row] = v.rows[v.row][:col]
+		}
+		v.pending = false
 	}
 
 	return j + 1
 }
 
 func (v *virtualTerm) put(r rune) {
+	if v.pending {
+		v.row++
+		v.col = 0
+		v.pending = false
+	}
+
 	for len(v.rows) <= v.row {
 		v.rows = append(v.rows, nil)
 	}
@@ -509,6 +555,11 @@ func (v *virtualTerm) put(r rune) {
 
 	v.rows[v.row] = line
 	v.col++
+
+	if v.cols > 0 && v.col >= v.cols {
+		v.col = v.cols - 1
+		v.pending = true
+	}
 }
 
 func (v *virtualTerm) grid() []string {

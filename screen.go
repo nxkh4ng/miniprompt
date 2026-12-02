@@ -30,6 +30,8 @@ type screen struct {
 // It goes back to the first row of the block, draws the new frame,
 // clears rows left over from a taller previous frame, and
 // puts the cursor where f asks.
+// Each row is cleared before it is written, so a full-width row keeps its
+// last cell on terminals that keep the cursor wrap-pending.
 // The whole repaint is one Write(), so the terminal never shows it half done.
 func (s *screen) draw(f frame) error {
 	frameRows := f.rows()
@@ -59,13 +61,14 @@ func (s *screen) draw(f frame) error {
 			sb.WriteString("\r\n")
 		}
 
+		sb.WriteString(ansiClearLine)
+
 		line := f.footer
 		if i < len(f.lines) {
 			line = f.lines[i]
 		}
 
 		sb.WriteString(line)
-		sb.WriteString(ansiClearLine)
 	}
 
 	for i := frameRows; i < blockRows; i++ {
@@ -97,8 +100,8 @@ func (s *screen) finish(lines []string) error {
 			sb.WriteString("\r\n")
 		}
 
-		sb.WriteString(line)
 		sb.WriteString(ansiClearLine)
+		sb.WriteString(line)
 	}
 
 	if s.height > len(lines) {

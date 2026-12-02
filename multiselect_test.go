@@ -181,7 +181,7 @@ func TestMultiSelectRunSubmit(t *testing.T) {
 		t.Fatalf("run = %q, %v; want [Classic Metal], nil", got, err)
 	}
 
-	if !strings.Contains(out.String(), "\r✓ Music: Classic, Metal\x1b[K") {
+	if !strings.Contains(out.String(), "\r\x1b[K✓ Music: Classic, Metal") {
 		t.Fatalf("out = %q; want final line", out.String())
 	}
 }
