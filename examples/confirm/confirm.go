@@ -20,7 +20,7 @@ func main() {
 	if !ok {
 		fmt.Println("Aborted")
 		return
+	} else {
+		fmt.Println("Proceeding")
 	}
-
-	fmt.Println("Proceeding")
 }

@@ -15,7 +15,7 @@ func main() {
 		"Dubstep", "Hip-hop", "Jazz",
 	}
 
-	picked, err := miniprompt.MultiSelect[string]{
+	_, err := miniprompt.MultiSelect[string]{
 		Label:    "Music genres",
 		MaxItems: 5,
 		Options:  genres,
@@ -33,6 +33,4 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-
-	fmt.Printf("Genres: %q\n", picked)
 }

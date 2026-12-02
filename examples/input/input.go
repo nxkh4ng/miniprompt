@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	name, err := miniprompt.Input{
+	_, err := miniprompt.Input{
 		Label:       "Name",
 		Placeholder: "nxkh4ng",
 		Validate: func(s string) error {
@@ -24,6 +24,4 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-
-	fmt.Printf("Name %q\n", name)
 }
