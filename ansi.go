@@ -9,6 +9,8 @@ const (
 	csiFinalMax = 0x7e
 
 	// ansiClearLine clears from the cursor to the end of the row.
+	// Emit it at column 0 before writing a row: after a full-width line the
+	// cursor is wrap-pending and EL would erase the last cell.
 	ansiClearLine = ansiCSI + "K"
 
 	// ansiCursorHide and ansiCursorShow control the hardware cursor.

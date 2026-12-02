@@ -137,7 +137,7 @@ func TestConfirmRunSubmit(t *testing.T) {
 			if tt.want {
 				value = "Yes"
 			}
-			if !strings.Contains(out.String(), "\r✓ Continue?: "+value+"\x1b[K") {
+			if !strings.Contains(out.String(), "\r\x1b[K✓ Continue?: "+value) {
 				t.Fatalf("out = %q; want final line %q", out.String(), value)
 			}
 		})

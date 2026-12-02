@@ -167,7 +167,7 @@ func TestSelectRunSubmit(t *testing.T) {
 		t.Fatalf("run = %q, %v; want Ha Noi, nil", got, err)
 	}
 
-	if !strings.Contains(out.String(), "\r✓ City: Ha Noi\x1b[K") {
+	if !strings.Contains(out.String(), "\r\x1b[K✓ City: Ha Noi") {
 		t.Fatalf("out = %q; want final line", out.String())
 	}
 }

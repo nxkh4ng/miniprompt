@@ -270,7 +270,7 @@ func TestRunInputSubmit(t *testing.T) {
 		t.Fatalf("run = %q, %v; want Alice, nil", got, err)
 	}
 
-	if !strings.HasSuffix(out.String(), "\r✓ Name: Alice\x1b[K\r\n") {
+	if !strings.HasSuffix(out.String(), "\r\x1b[K✓ Name: Alice\r\n") {
 		t.Fatalf("out = %q; want the final line", out.String())
 	}
 }
@@ -508,5 +508,56 @@ func TestInputViewFitsWidth(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestRunInputFullWidthPlaceholder pins issue #15: a full-width placeholder
+// keeps its last cell.
+func TestRunInputFullWidthPlaceholder(t *testing.T) {
+	vt := &virtualTerm{cols: 12}
+
+	_, err := runWithSize(
+		newInputWidget(Input{Label: "Name", Placeholder: "nxkh4ng"}),
+		strings.NewReader("\x03"),
+		vt,
+		fixedSize(12, defaultRows),
+	)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	want := "? Name nxkh4"
+	grid := vt.grid()
+	if len(grid) == 0 || grid[0] != want {
+		t.Fatalf("grid = %q; want first row %q", grid, want)
+	}
+}
+
+// TestRunInputTypedFullWidthAtHome pins issue #15: a full-width typed line
+// with the cursor at Home keeps its last cell.
+func TestRunInputTypedFullWidthAtHome(t *testing.T) {
+	vt := &virtualTerm{cols: 20}
+	keys := strings.Repeat("a", 26) + "\x1b[H\x03"
+
+	_, err := runWithSize(
+		newInputWidget(Input{Label: "Name"}),
+		strings.NewReader(keys),
+		vt,
+		fixedSize(20, defaultRows),
+	)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	want := "? Name " + strings.Repeat("a", 13)
+	grid := vt.grid()
+	if len(grid) == 0 || grid[0] != want {
+		t.Fatalf("grid = %q; want first row %q", grid, want)
+	}
+}
+
+func fixedSize(cols, rows int) func() (int, int) {
+	return func() (int, int) {
+		return cols, rows
 	}
 }

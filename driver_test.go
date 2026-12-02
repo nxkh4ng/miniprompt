@@ -68,7 +68,7 @@ func TestRunSubmit(t *testing.T) {
 		t.Fatalf("run = %q, %v; want Alice, nil", got, err)
 	}
 
-	if !strings.HasSuffix(out.String(), "\r✓ Name Alice\x1b[K\r\n") {
+	if !strings.HasSuffix(out.String(), "\r\x1b[K✓ Name Alice\r\n") {
 		t.Fatalf("out = %q; want final block", out.String())
 	}
 }
@@ -120,11 +120,11 @@ func TestRunRetryThenSubmit(t *testing.T) {
 	}
 
 	// The engine builds the footer from glyphs, so the default is "✗ ".
-	if !strings.Contains(out.String(), "\r? Name\x1b[K\r\n✗ too short\x1b[K\x1b[1A\x1b[1G") {
+	if !strings.Contains(out.String(), "\r\x1b[K? Name\r\n\x1b[K✗ too short\x1b[1A\x1b[1G") {
 		t.Fatalf("out = %q; want the error row", out.String())
 	}
 
-	if !strings.HasSuffix(out.String(), "\r✓ x\x1b[K\r\n\x1b[K") {
+	if !strings.HasSuffix(out.String(), "\r\x1b[K✓ x\r\n\x1b[K") {
 		t.Fatalf("out = %q; want the error row erased", out.String())
 	}
 }
@@ -144,7 +144,7 @@ func TestRunFailFooterUsesGlyphs(t *testing.T) {
 		t.Fatalf("err = %v; want ErrCanceled", err)
 	}
 
-	if !strings.Contains(out.String(), "\r\n! no\x1b[K") {
+	if !strings.Contains(out.String(), "\r\n\x1b[K! no") {
 		t.Fatalf("out = %q; want footer \"! no\"", out.String())
 	}
 }
