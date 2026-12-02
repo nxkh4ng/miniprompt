@@ -25,7 +25,8 @@ type screen struct {
 	hidden bool
 }
 
-// draw repaints the reserved block with f.
+// draw repaints the reserved block with f, using rows as the current terminal
+// height.
 //
 // It goes back to the first row of the block, draws the new frame,
 // clears rows left over from a taller previous frame, and
@@ -33,14 +34,25 @@ type screen struct {
 // Each row is cleared before it is written, so a full-width row keeps its
 // last cell on terminals that keep the cursor wrap-pending.
 // The whole repaint is one Write(), so the terminal never shows it half done.
-func (s *screen) draw(f frame) error {
-	frameRows := f.rows()
-	blockRows := max(f.rows(), s.height)
+//
+// A block taller than the screen means the terminal shrank: its first row is
+// gone, so the old height cannot be used to find it. The block is restarted at
+// the current cursor row instead of clearing rows that no longer exist.
+func (s *screen) draw(f frame, rows int) error {
+	rows = max(rows, 1)
+
+	if s.height > rows {
+		s.height, s.cursorRow = 0, 0
+	}
+
+	frameRows := min(f.rows(), rows)
+	blockRows := min(max(frameRows, s.height), rows)
 
 	// The cursor belongs to the body, never the footer. A frame that only has
 	// a footer still has one row, so its cursor row is 0.
 	lastRow := max(len(f.lines)-1, 0)
 	cursorRow := min(max(f.cursorRow, 0), lastRow)
+	cursorRow = min(cursorRow, blockRows-1)
 
 	var sb strings.Builder
 
@@ -56,7 +68,7 @@ func (s *screen) draw(f frame) error {
 	moveUp(&sb, s.cursorRow)
 	sb.WriteString("\r")
 
-	for i := range f.rows() {
+	for i := range frameRows {
 		if i > 0 {
 			sb.WriteString("\r\n")
 		}
@@ -89,7 +101,18 @@ func (s *screen) draw(f frame) error {
 // finish replaces the block with the final lines and leaves the cursor on
 // the row below them, so the next output starts on a clean row.
 // State is reset, so the next prompt starts fresh.
-func (s *screen) finish(lines []string) error {
+//
+// rows is the current terminal height. If the block is taller than the screen,
+// its first row is gone and the old height must not be replayed; the final
+// lines are written from the current cursor row instead.
+func (s *screen) finish(lines []string, rows int) error {
+	rows = max(rows, 1)
+
+	stale := s.height > rows
+	if stale {
+		s.height, s.cursorRow = 0, 0
+	}
+
 	var sb strings.Builder
 
 	moveUp(&sb, s.cursorRow)
@@ -113,6 +136,13 @@ func (s *screen) finish(lines []string) error {
 		moveUp(&sb, s.height-len(lines)-1)
 	} else {
 		sb.WriteString("\r\n")
+
+		// After a shrink the row below may still hold a row of the old block,
+		// because its real height is unknown. Clear it so the next output
+		// starts on a clean row.
+		if stale {
+			sb.WriteString(ansiClearLine)
+		}
 	}
 
 	if s.hidden {
@@ -129,12 +159,25 @@ func (s *screen) finish(lines []string) error {
 //
 // The block itself stays visible: that is what a cancel looks like, with
 // the shell prompt appearing under the question that was abandoned.
-func (s *screen) clear() error {
+//
+// rows is the current terminal height. If the block is taller than the screen,
+// only its visible tail exists; clearing walks down the current height from the
+// top so the cursor lands below it without replaying the old height.
+func (s *screen) clear(rows int) error {
+	rows = max(rows, 1)
+
 	var sb strings.Builder
 
-	if s.height == 0 {
+	switch {
+	case s.height == 0:
 		sb.WriteString("\r")
-	} else {
+	case s.height > rows:
+		moveUp(&sb, rows-1)
+
+		for range rows {
+			sb.WriteString("\r\n")
+		}
+	default:
 		moveUp(&sb, s.cursorRow)
 
 		for range s.height {

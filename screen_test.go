@@ -90,7 +90,7 @@ func TestScreenDraw(t *testing.T) {
 			var out strings.Builder
 
 			s := &screen{w: &out, height: tt.prev, cursorRow: tt.prevRow}
-			if err := s.draw(tt.f); err != nil {
+			if err := s.draw(tt.f, defaultRows); err != nil {
 				t.Fatalf("err = %v; want nil", err)
 			}
 
@@ -148,7 +148,7 @@ func TestScreenDrawClampsCursorRow(t *testing.T) {
 			var out strings.Builder
 
 			s := &screen{w: &out}
-			if err := s.draw(tt.f); err != nil {
+			if err := s.draw(tt.f, defaultRows); err != nil {
 				t.Fatalf("err = %v; want nil", err)
 			}
 
@@ -170,7 +170,7 @@ func TestScreenDrawKeepsLastCellOfFullWidthRow(t *testing.T) {
 	vt := &virtualTerm{cols: 12}
 	s := &screen{w: vt}
 
-	if err := s.draw(frame{lines: []string{line}, cursorCol: 7}); err != nil {
+	if err := s.draw(frame{lines: []string{line}, cursorCol: 7}, defaultRows); err != nil {
 		t.Fatalf("draw: %v", err)
 	}
 
@@ -223,7 +223,7 @@ func TestScreenFinish(t *testing.T) {
 			var out strings.Builder
 
 			s := &screen{w: &out, height: tt.height, cursorRow: tt.cursorRow}
-			if err := s.finish(tt.lines); err != nil {
+			if err := s.finish(tt.lines, defaultRows); err != nil {
 				t.Fatalf("err = %v; want nil", err)
 			}
 
@@ -262,7 +262,7 @@ func TestScreenClear(t *testing.T) {
 			var out strings.Builder
 
 			s := &screen{w: &out, height: tt.height, cursorRow: tt.cursorRow}
-			if err := s.clear(); err != nil {
+			if err := s.clear(defaultRows); err != nil {
 				t.Fatalf("err = %v; want nil", err)
 			}
 
@@ -281,7 +281,7 @@ func TestScreenCursorHidden(t *testing.T) {
 	var out strings.Builder
 
 	s := &screen{w: &out}
-	if err := s.draw(frame{lines: []string{"a"}, cursorHidden: true}); err != nil {
+	if err := s.draw(frame{lines: []string{"a"}, cursorHidden: true}, defaultRows); err != nil {
 		t.Fatalf("draw: %v", err)
 	}
 	if !strings.HasPrefix(out.String(), ansiCursorHide) {
@@ -292,14 +292,14 @@ func TestScreenCursorHidden(t *testing.T) {
 	}
 
 	before := strings.Count(out.String(), ansiCursorHide)
-	if err := s.draw(frame{lines: []string{"b"}, cursorHidden: true}); err != nil {
+	if err := s.draw(frame{lines: []string{"b"}, cursorHidden: true}, defaultRows); err != nil {
 		t.Fatalf("second draw: %v", err)
 	}
 	if got := strings.Count(out.String(), ansiCursorHide); got != before {
 		t.Fatalf("hide count = %d; want %d", got, before)
 	}
 
-	if err := s.finish([]string{"done"}); err != nil {
+	if err := s.finish([]string{"done"}, defaultRows); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 	if !strings.Contains(out.String(), ansiCursorShow) {
@@ -314,10 +314,10 @@ func TestScreenCursorShownOnClear(t *testing.T) {
 	var out strings.Builder
 
 	s := &screen{w: &out}
-	if err := s.draw(frame{lines: []string{"a"}, cursorHidden: true}); err != nil {
+	if err := s.draw(frame{lines: []string{"a"}, cursorHidden: true}, defaultRows); err != nil {
 		t.Fatalf("draw: %v", err)
 	}
-	if err := s.clear(); err != nil {
+	if err := s.clear(defaultRows); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if !strings.Contains(out.String(), ansiCursorShow) {
@@ -328,19 +328,141 @@ func TestScreenCursorShownOnClear(t *testing.T) {
 	}
 }
 
+// TestScreenDrawAfterHeightShrink pins issue #16: after the terminal shrinks,
+// draw restarts the block at the cursor instead of clearing rows that no longer
+// exist. The old code replays the stored height and scrolls the terminal.
+func TestScreenDrawAfterHeightShrink(t *testing.T) {
+	vt := &virtualTerm{cols: 80, height: 10}
+	s := &screen{w: vt}
+
+	tall := frame{
+		lines:     []string{"? Pick", "> a", "  b", "  c", "  d", "  e"},
+		cursorRow: 4,
+		cursorCol: 2,
+	}
+
+	if err := s.draw(tall, 10); err != nil {
+		t.Fatalf("tall draw: %v", err)
+	}
+
+	vt.resize(3)
+
+	short := frame{
+		lines:     []string{"? Pick", "> e"},
+		cursorRow: 1,
+		cursorCol: 2,
+	}
+
+	if err := s.draw(short, 3); err != nil {
+		t.Fatalf("short draw: %v", err)
+	}
+
+	if vt.scrolls != 0 {
+		t.Fatalf("scrolls = %d; want 0", vt.scrolls)
+	}
+
+	if s.height != 2 || s.cursorRow != 1 {
+		t.Fatalf("state = %d,%d; want 2,1", s.height, s.cursorRow)
+	}
+
+	want := []string{"  c", "? Pick", "> e"}
+	if got := vt.grid(); !slices.Equal(got, want) {
+		t.Fatalf("screen = %q; want %q", got, want)
+	}
+
+	if vt.row != 2 || vt.col != 2 {
+		t.Fatalf("cursor = %d,%d; want 2,2", vt.row, vt.col)
+	}
+}
+
+// TestScreenFinishAfterHeightShrink pins that a submit after a shrink still
+// leaves the final line and does not replay rows beyond the screen.
+func TestScreenFinishAfterHeightShrink(t *testing.T) {
+	vt := &virtualTerm{cols: 80, height: 10}
+	s := &screen{w: vt}
+
+	tall := frame{
+		lines:     []string{"? Pick", "> a", "  b", "  c", "  d", "  e"},
+		cursorRow: 4,
+		cursorCol: 2,
+	}
+
+	if err := s.draw(tall, 10); err != nil {
+		t.Fatalf("tall draw: %v", err)
+	}
+
+	vt.resize(3)
+
+	if err := s.finish([]string{"✓ City: HCM"}, 3); err != nil {
+		t.Fatalf("finish: %v", err)
+	}
+
+	if vt.scrolls > 1 {
+		t.Fatalf("scrolls = %d; want <= 1", vt.scrolls)
+	}
+
+	if s.height != 0 || s.cursorRow != 0 {
+		t.Fatalf("state = %d,%d; want 0,0", s.height, s.cursorRow)
+	}
+
+	if grid := vt.grid(); !slices.Contains(grid, "✓ City: HCM") {
+		t.Fatalf("screen = %q; want final line", grid)
+	}
+
+	if vt.row != 2 || vt.col != 0 {
+		t.Fatalf("cursor = %d,%d; want 2,0", vt.row, vt.col)
+	}
+}
+
+// TestScreenClearAfterHeightShrink pins that cancel after a shrink keeps the
+// visible block and moves the cursor below it without replaying phantom rows.
+func TestScreenClearAfterHeightShrink(t *testing.T) {
+	vt := &virtualTerm{cols: 80, height: 10}
+	s := &screen{w: vt}
+
+	tall := frame{
+		lines:     []string{"? Pick", "> a", "  b", "  c", "  d", "  e"},
+		cursorRow: 4,
+		cursorCol: 2,
+	}
+
+	if err := s.draw(tall, 10); err != nil {
+		t.Fatalf("tall draw: %v", err)
+	}
+
+	vt.resize(3)
+
+	if err := s.clear(3); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+
+	if vt.scrolls != 1 {
+		t.Fatalf("scrolls = %d; want 1", vt.scrolls)
+	}
+
+	if s.height != 0 || s.cursorRow != 0 {
+		t.Fatalf("state = %d,%d; want 0,0", s.height, s.cursorRow)
+	}
+
+	grid := vt.grid()
+	if len(grid) == 0 || grid[0] == "" {
+		t.Fatalf("screen = %q; want the block still visible", grid)
+	}
+}
+
 // TestScreenWriteError pins that a failing writer is reported, not swallowed.
 func TestScreenWriteError(t *testing.T) {
 	s := &screen{w: errWriter{err: errors.New("write failed")}}
 
-	if err := s.draw(frame{lines: []string{"a"}}); err == nil {
+	if err := s.draw(frame{lines: []string{"a"}}, defaultRows); err == nil {
 		t.Fatal("draw: err = nil; want write error")
 	}
 
-	if err := s.finish([]string{"a"}); err == nil {
+	if err := s.finish([]string{"a"}, defaultRows); err == nil {
 		t.Fatal("finish: err = nil; want write error")
 	}
 
-	if err := s.clear(); err == nil {
+	if err := s.clear(defaultRows); err == nil {
 		t.Fatal("clear: err = nil; want write error")
 	}
 }
@@ -367,11 +489,11 @@ func TestScreenRepaintsMultiLineInPlace(t *testing.T) {
 		cursorCol: 3,
 	}
 
-	if err := s.draw(first); err != nil {
+	if err := s.draw(first, defaultRows); err != nil {
 		t.Fatalf("first draw: %v", err)
 	}
 
-	if err := s.draw(second); err != nil {
+	if err := s.draw(second, defaultRows); err != nil {
 		t.Fatalf("second draw: %v", err)
 	}
 
@@ -398,11 +520,11 @@ func TestScreenDrawClearsStaleRows(t *testing.T) {
 	}
 	short := frame{lines: []string{"? Name"}, cursorCol: 7}
 
-	if err := s.draw(tall); err != nil {
+	if err := s.draw(tall, defaultRows); err != nil {
 		t.Fatalf("tall draw: %v", err)
 	}
 
-	if err := s.draw(short); err != nil {
+	if err := s.draw(short, defaultRows); err != nil {
 		t.Fatalf("short draw: %v", err)
 	}
 
@@ -428,11 +550,11 @@ func TestScreenFinishLeavesResult(t *testing.T) {
 		cursorCol: 7,
 	}
 
-	if err := s.draw(block); err != nil {
+	if err := s.draw(block, defaultRows); err != nil {
 		t.Fatalf("draw: %v", err)
 	}
 
-	if err := s.finish([]string{"✓ ok"}); err != nil {
+	if err := s.finish([]string{"✓ ok"}, defaultRows); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 
@@ -454,13 +576,20 @@ func TestScreenFinishLeavesResult(t *testing.T) {
 // printable rune starts a new row, and EL erases the cell under the cursor.
 // That is the behavior screen must avoid triggering with an EL after content.
 //
+// height is the visible height in rows; zero means unbounded. When height is
+// set, advancing below the last row scrolls the grid and counts the scroll in
+// scrolls, so a test can prove screen no longer replays phantom rows.
+//
 // It understands only CSI n A, CSI n G and CSI K and treats every rune as one
 // cell, so it must not be used with wide or zero-width content.
 type virtualTerm struct {
 	rows [][]rune
 	cols int
-	row  int
-	col  int
+
+	height  int
+	row     int
+	col     int
+	scrolls int
 
 	// pending is set after writing in the last column. The next printable
 	// rune starts a new row, and EL erases the last cell.
@@ -479,8 +608,7 @@ func (v *virtualTerm) Write(p []byte) (int, error) {
 			v.pending = false
 			i++
 		case '\n':
-			v.row++
-			v.pending = false
+			v.advanceRow()
 			i++
 		default:
 			r, size := utf8.DecodeRuneInString(s[i:])
@@ -531,11 +659,59 @@ func (v *virtualTerm) escape(s string, i int) int {
 	return j + 1
 }
 
+// advanceRow moves to the next row, scrolling when the visible height is full.
+func (v *virtualTerm) advanceRow() {
+	v.pending = false
+
+	if v.height <= 0 {
+		v.row++
+		return
+	}
+
+	if v.row < v.height-1 {
+		v.row++
+		return
+	}
+
+	v.scroll()
+}
+
+// scroll drops the top row and appends a blank one, like a terminal at its
+// bottom row. The cursor stays on the last visible row.
+func (v *virtualTerm) scroll() {
+	v.scrolls++
+
+	for len(v.rows) < v.height {
+		v.rows = append(v.rows, nil)
+	}
+
+	v.rows = append(v.rows[1:], nil)
+	v.row = v.height - 1
+}
+
+// resize changes the visible height. It keeps the rows around the cursor,
+// which models a terminal that scrolls to keep the cursor visible.
+func (v *virtualTerm) resize(height int) {
+	v.height = height
+
+	if height <= 0 {
+		return
+	}
+
+	if len(v.rows) > height {
+		drop := len(v.rows) - height
+		v.rows = v.rows[drop:]
+		v.row = max(v.row-drop, 0)
+	}
+
+	v.row = min(v.row, height-1)
+	v.pending = false
+}
+
 func (v *virtualTerm) put(r rune) {
 	if v.pending {
-		v.row++
+		v.advanceRow()
 		v.col = 0
-		v.pending = false
 	}
 
 	for len(v.rows) <= v.row {

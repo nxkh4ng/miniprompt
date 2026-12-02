@@ -8,7 +8,7 @@ import (
 )
 
 func main() {
-	city, err := miniprompt.Select[string]{
+	_, err := miniprompt.Select[string]{
 		Label: "City",
 		Options: []string{
 			"HCM",
@@ -22,6 +22,4 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-
-	fmt.Printf("City: %q\n", city)
 }
