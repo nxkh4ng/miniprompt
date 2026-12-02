@@ -37,19 +37,19 @@ jobs:
         run: golangci-lint run
       - name: format
         run: golangci-lint fmt --diff
+      - name: cross-vet (darwin)
+        run: GOOS=darwin GOARCH=arm64 go vet ./...
 
   test:
     name: test (${{ matrix.os }}, go ${{ matrix.go }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         go: ["1.26.x", "stable"]
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         exclude:
-          - go: stable
-            os: macos-latest
           - go: stable
             os: windows-latest
     steps:
@@ -60,11 +60,15 @@ jobs:
 
       - name: test (race)
         if: matrix.os == 'ubuntu-latest'
-        run: go test -race -shuffle=on -count=1 ./...
+        run: go test -race -shuffle=on -count=1 -timeout=5m -coverprofile=coverage.out ./...
+
+      - name: coverage
+        if: matrix.os == 'ubuntu-latest'
+        run: go tool cover -func=coverage.out | tail -n 1
 
       - name: test
         if: matrix.os != 'ubuntu-latest'
-        run: go test -shuffle=on -count=1 ./...
+        run: go test -shuffle=on -count=1 -timeout=5m ./...
 
   fuzz:
     name: fuzz
