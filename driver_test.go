@@ -295,6 +295,57 @@ func TestRunFailFooterCut(t *testing.T) {
 	}
 }
 
+// TestRunFailFooterShrink pins that a redraw after a rejected submit shrinks
+// the block back to the body. The cleared footer row must not stay in the
+// block, or cancel leaves a blank line under the prompt.
+func TestRunFailFooterShrink(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actSubmit, actRedraw, actCancel},
+		verr:    errors.New("no"),
+	}
+
+	vt := &virtualTerm{}
+	_, err := run(f, strings.NewReader("\ra\x03"), vt)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	if grid := vt.grid(); slices.Contains(grid, "✗ no") {
+		t.Fatalf("grid = %q; want the footer erased", grid)
+	}
+
+	// Cancel parks the cursor directly below the body, not below the cleared
+	// footer row, so the next output starts with no blank line between them.
+	if vt.row != 1 || vt.col != 0 {
+		t.Fatalf("cursor = %d,%d; want 1,0", vt.row, vt.col)
+	}
+}
+
+// TestRunCancelDropsFailFooter pins that cancelling right after a rejected
+// submit removes the error row instead of leaving it under the prompt.
+func TestRunCancelDropsFailFooter(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actSubmit, actCancel},
+		verr:    errors.New("no"),
+	}
+
+	vt := &virtualTerm{}
+	_, err := run(f, strings.NewReader("\r\x03"), vt)
+	if !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	if grid := vt.grid(); slices.Contains(grid, "✗ no") {
+		t.Fatalf("grid = %q; want the footer erased", grid)
+	}
+
+	if vt.row != 1 || vt.col != 0 {
+		t.Fatalf("cursor = %d,%d; want 1,0", vt.row, vt.col)
+	}
+}
+
 func TestRunCancel(t *testing.T) {
 	f := &fakeWidget{
 		lines:   []string{"a", "b"},

@@ -29,8 +29,9 @@ type screen struct {
 // height.
 //
 // It goes back to the first row of the block, draws the new frame,
-// clears rows left over from a taller previous frame, and
-// puts the cursor where f asks.
+// clears rows left over from a taller previous frame, and shrinks the block to
+// the new frame. That keeps a cleared footer row from counting as a blank row
+// of the block later. Finally it puts the cursor where f asks.
 // Each row is cleared before it is written, so a full-width row keeps its
 // last cell on terminals that keep the cursor wrap-pending.
 // The whole repaint is one Write(), so the terminal never shows it half done.
@@ -94,7 +95,10 @@ func (s *screen) draw(f frame, rows int) error {
 	moveUp(&sb, blockRows-1-cursorRow)
 	moveCol(&sb, f.cursorCol)
 
-	s.height = blockRows
+	// The rows past the new frame are cleared, so the block shrinks to the
+	// frame. Keeping the old height would count those blank rows as part of the
+	// block and leave them behind on clear.
+	s.height = frameRows
 	s.cursorRow = cursorRow
 
 	_, err := io.WriteString(s.w, sb.String())

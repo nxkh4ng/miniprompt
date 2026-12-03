@@ -76,6 +76,11 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 		return zero, err
 	}
 
+	// footerShown reports whether the block currently ends with the red
+	// validation footer the engine adds after a rejected submit. Cancel drops
+	// it, so an abandoned prompt leaves only its body.
+	footerShown := false
+
 	for {
 		n, readErr := r.Read(buf)
 		events := dec.decode(buf[:n])
@@ -89,6 +94,12 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 
 			switch wd.handle(ev) {
 			case actCancel:
+				if footerShown {
+					if err := scr.draw(prepareFrame(wd.view(cols, rows), cols), rows); err != nil {
+						return zero, err
+					}
+				}
+
 				if err := scr.clear(rows); err != nil {
 					return zero, err
 				}
@@ -110,6 +121,7 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 						return zero, err
 					}
 
+					footerShown = true
 					continue
 				}
 
@@ -122,6 +134,7 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 			if err := scr.draw(prepareFrame(wd.view(cols, rows), cols), rows); err != nil {
 				return zero, err
 			}
+			footerShown = false
 		}
 
 		if readErr != nil {

@@ -50,7 +50,7 @@ func TestScreenDraw(t *testing.T) {
 			f:        frame{lines: []string{"? Name abc"}, cursorCol: 10},
 			prev:     2,
 			want:     "\r\x1b[K? Name abc\r\n\x1b[K\x1b[1A\x1b[11G",
-			wantRows: 2,
+			wantRows: 1,
 		},
 		{
 			name:     "cursor at column zero",
@@ -88,7 +88,7 @@ func TestScreenDraw(t *testing.T) {
 			prev:     3,
 			prevRow:  2,
 			want:     "\x1b[2A\r\x1b[Kdone\r\n\x1b[K\r\n\x1b[K\x1b[2A\x1b[5G",
-			wantRows: 3,
+			wantRows: 1,
 		},
 	}
 
