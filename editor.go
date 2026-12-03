@@ -195,6 +195,56 @@ func (e *editor) wordEnd(pos int) int {
 	return pos
 }
 
+func (e *editor) handle(ev event) bool {
+	switch ev.kind {
+	case evRune:
+		e.insert(ev.r)
+	case evPaste:
+		e.insertText(ev.text)
+	case evBackspace:
+		e.backspace()
+	case evDelete:
+		e.delete()
+	case evLeft:
+		e.left()
+	case evRight:
+		e.right()
+	case evHome:
+		e.home()
+	case evEnd:
+		e.end()
+	case evWordLeft:
+		e.wordLeft()
+	case evWordRight:
+		e.wordRight()
+	case evKillWordLeft:
+		e.killWordLeft()
+	case evKillWordRight:
+		e.killWordRight()
+	case evSelectAll:
+		e.selectAll()
+	default:
+		return false
+	}
+
+	return true
+}
+
+func lineHandle(ed *editor, ev event) action {
+	if ed.handle(ev) {
+		return actRedraw
+	}
+
+	switch ev.kind {
+	case evEnter:
+		return actSubmit
+	case evInterrupt:
+		return actCancel
+	}
+
+	return actRedraw
+}
+
 // isWord defines what Ctrl+left, Ctrl+right and Ctrl+w treat as a word.
 func isWord(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'

@@ -33,6 +33,25 @@ name, err := miniprompt.Input{
 }.Run()
 ```
 
+### Password
+
+**[Password](examples/password/password.go)** reads one line without showing it.
+`Mask` is drawn once per typed rune; its zero value hides the input like `sudo`
+or `ssh`.
+
+```go
+secret, err := miniprompt.Password{
+	Label: "Password",
+	Mask:  '*',
+	Validate: func(s string) error {
+		if len(s) < 8 {
+			return errors.New("needs at least 8 characters")
+		}
+		return nil
+	},
+}.Run()
+```
+
 ### Select
 
 **[Select](examples/select/select.go)** chooses one value. Options are formatted with
@@ -71,6 +90,7 @@ ok, err := miniprompt.Confirm{Label: "Continue?", Default: true}.Run()
 | Widget      | Keys                                                                        |
 | ----------- | --------------------------------------------------------------------------- |
 | Input       | Left/Right, Home/End, Backspace, Delete, paste, Ctrl+A, Ctrl+W, Ctrl+Delete |
+| Password    | Same as Input                                                               |
 | Select      | Up/Down, Home/End, Enter                                                    |
 | MultiSelect | Up/Down, Home/End, Space, Enter                                             |
 | Confirm     | y, n, Enter                                                                 |
@@ -83,5 +103,5 @@ ok, err := miniprompt.Confirm{Label: "Continue?", Default: true}.Run()
 - Labels and glyphs are plain one-line text; ANSI escapes are shown literally.
 - Long labels and final lines are cut to the terminal width; `Run` returns the
   full value. On any error the result is the zero value.
-- No context, signal handler, history, completion, password masking or
-  multi-line input. Windows needs a console with VT sequences.
+- No context, signal handler, history, completion, or multi-line input.
+  Windows needs a console with VT sequences.

@@ -148,40 +148,7 @@ func clipWindow(buf []rune, cursor, avail int) (lo, hi int) {
 }
 
 func (w *inputWidget) handle(ev event) action {
-	switch ev.kind {
-	case evRune:
-		w.ed.insert(ev.r)
-	case evPaste:
-		w.ed.insertText(ev.text)
-	case evBackspace:
-		w.ed.backspace()
-	case evDelete:
-		w.ed.delete()
-	case evLeft:
-		w.ed.left()
-	case evRight:
-		w.ed.right()
-	case evHome:
-		w.ed.home()
-	case evEnd:
-		w.ed.end()
-	case evWordLeft:
-		w.ed.wordLeft()
-	case evWordRight:
-		w.ed.wordRight()
-	case evKillWordLeft:
-		w.ed.killWordLeft()
-	case evKillWordRight:
-		w.ed.killWordRight()
-	case evSelectAll:
-		w.ed.selectAll()
-	case evEnter:
-		return actSubmit
-	case evInterrupt:
-		return actCancel
-	}
-
-	return actRedraw
+	return lineHandle(&w.ed, ev)
 }
 
 func (w *inputWidget) submit() (string, error) {

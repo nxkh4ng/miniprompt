@@ -6,9 +6,10 @@
 // block are never touched, so a series of prompts reads like a form printed
 // into the terminal transcript.
 //
-// The package provides four widgets:
+// The package provides five widgets:
 //
 //   - Input reads one line of text.
+//   - Password reads one line without showing it.
 //   - Select chooses one value from a list.
 //   - MultiSelect chooses any number of values from a list.
 //   - Confirm asks a yes-or-no question.
@@ -18,14 +19,17 @@
 // a prompt is a live, full-duplex session with no pipe fallback, so scripts
 // and CI receive ErrNotTerminal instead of a silent empty value.
 //
-// The zero value of Input and Confirm is ready to use. Select and MultiSelect
-// need at least one entry in Options.
+// The zero value of Input, Password and Confirm is ready to use. Select and
+// MultiSelect need at least one entry in Options.
 //
 // # Widgets
 //
 // Input edits a single line in place. Placeholder is drawn dim while the line
 // is empty, and Validate runs on submit; returning an error keeps the prompt
 // open and shows the message in red below the block.
+//
+// Password edits a single line the same way without showing it. Mask is drawn
+// once per typed rune; its zero value draws nothing, like sudo or ssh.
 //
 // Select and MultiSelect draw a header and a scrolling list. Options are
 // formatted with fmt.Sprint, so implement fmt.Stringer for a custom label.
@@ -43,9 +47,11 @@
 //
 // Every widget leaves one transcript line of the form "✓ Label: value". An
 // empty label omits the colon. MultiSelect joins values with ", " and writes
-// "(none)" when nothing is picked. The line is plain text: control runes are
-// replaced with spaces and the line is cut to the terminal width, so a long
-// value may be truncated on screen while Run still returns the full value.
+// "(none)" when nothing is picked. Password never writes the value itself: it
+// shows "(empty)", "(hidden)" or the repeated mask. The line is plain text:
+// control runes are replaced with spaces and the line is cut to the terminal
+// width, so a long value may be truncated on screen while Run still returns
+// the full value.
 //
 // # Glyphs
 //
@@ -61,10 +67,10 @@
 // introduces an ANSI sequence, so the decoder waits for the rest instead of
 // guessing with a timeout.
 //
-// Input moves with the arrow keys, Home and End, edits with Backspace, Delete,
-// Ctrl+W and Ctrl+Delete, supports paste, and selects all with Ctrl+A. Select
-// uses Up, Down, Home, End and Enter; MultiSelect adds Space; Confirm uses y, n
-// and Enter. PageUp and PageDown are not handled yet.
+// Input and Password move with the arrow keys, Home and End, edit with
+// Backspace, Delete, Ctrl+W and Ctrl+Delete, support paste, and select all with
+// Ctrl+A. Select uses Up, Down, Home, End and Enter; MultiSelect adds Space;
+// Confirm uses y, n and Enter. PageUp and PageDown are not handled yet.
 //
 // # Errors
 //
