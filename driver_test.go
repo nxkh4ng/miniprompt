@@ -179,8 +179,8 @@ func TestRunRetryThenSubmit(t *testing.T) {
 		t.Fatalf("run = %q, %v; want x, nil", got, err)
 	}
 
-	// The engine builds the footer from glyphs, so the default is "✗ ".
-	if !strings.Contains(out.String(), "\r\x1b[K? Name\r\n\x1b[K✗ too short\x1b[1A\x1b[1G") {
+	// The engine builds the footer from glyphs, so the default is a red "✗ ".
+	if !strings.Contains(out.String(), "\r\x1b[K? Name\r\n\x1b[K\x1b[31m✗ too short\x1b[0m\x1b[1A\x1b[1G") {
 		t.Fatalf("out = %q; want the error row", out.String())
 	}
 
@@ -204,8 +204,27 @@ func TestRunFailFooterUsesGlyphs(t *testing.T) {
 		t.Fatalf("err = %v; want ErrCanceled", err)
 	}
 
-	if !strings.Contains(out.String(), "\r\n\x1b[K! no") {
-		t.Fatalf("out = %q; want footer \"! no\"", out.String())
+	if !strings.Contains(out.String(), "\r\n\x1b[K\x1b[31m! no\x1b[0m") {
+		t.Fatalf("out = %q; want red footer \"! no\"", out.String())
+	}
+}
+
+// TestRunFailFooterReset pins that the red footer is reset before the cursor
+// moves, so the color cannot leak onto the next row.
+func TestRunFailFooterReset(t *testing.T) {
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actSubmit, actCancel},
+		verr:    errors.New("no"),
+	}
+
+	var out strings.Builder
+	if _, err := run(f, strings.NewReader("\r\x03"), &out); !errors.Is(err, ErrCanceled) {
+		t.Fatalf("err = %v; want ErrCanceled", err)
+	}
+
+	if want := sgrRed + "✗ no" + sgrReset + "\x1b[1A"; !strings.Contains(out.String(), want) {
+		t.Fatalf("out = %q; want %q", out.String(), want)
 	}
 }
 

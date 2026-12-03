@@ -25,7 +25,7 @@
 //
 // Input edits a single line in place. Placeholder is drawn dim while the line
 // is empty, and Validate runs on submit; returning an error keeps the prompt
-// open and shows the message below the block.
+// open and shows the message in red below the block.
 //
 // Select and MultiSelect draw a header and a scrolling list. Options are
 // formatted with fmt.Sprint, so implement fmt.Stringer for a custom label.

@@ -99,11 +99,13 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 				if verr != nil {
 					f := wd.view(cols, rows)
 					f.footer = failText(wd.glyphs(), verr)
+					f.footerSGR = sgrRed
 
 					// prepareFrame flattens and cuts the footer to cols-1,
 					// leaving the last cell empty so it cannot trigger a
 					// deferred wrap. The prompt stays open after a rejected
-					// submit.
+					// submit. screen.draw adds the color after the cut, so it
+					// cannot change the footer width.
 					if err := scr.draw(prepareFrame(f, cols), rows); err != nil {
 						return zero, err
 					}

@@ -31,13 +31,16 @@ type Glyphs struct {
 // cursorCol are 0-based: cursorRow indexes lines, cursorCol is a cell in that
 // row. cursorHidden hides the hardware cursor while the frame is shown.
 // footer, when not empty, is drawn on one plain-text row below lines;
-// prepareFrame flattens and cuts it to width.
+// prepareFrame flattens and cuts it to width. footerSGR, when not empty,
+// wraps that row in a color: screen.draw adds it after the footer is prepared,
+// so styling never affects the width.
 type frame struct {
 	lines        []string
 	cursorRow    int
 	cursorCol    int
 	cursorHidden bool
 	footer       string
+	footerSGR    string
 }
 
 // rows reports how many screen rows the frame occupies, at least one.

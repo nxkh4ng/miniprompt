@@ -23,6 +23,7 @@ const (
 	sgrReset   = ansiCSI + "0m"
 	sgrReverse = ansiCSI + "7m"
 	sgrDim     = ansiCSI + "2m"
+	sgrRed     = ansiCSI + "31m"
 )
 
 // isCSIFinal reports whether b may terminate a CSI sequence.

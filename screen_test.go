@@ -39,6 +39,13 @@ func TestScreenDraw(t *testing.T) {
 			wantRows: 2,
 		},
 		{
+			name:     "red footer",
+			f:        frame{lines: []string{"? Name ab"}, footer: "✗ no", footerSGR: sgrRed, cursorCol: 9},
+			prev:     1,
+			want:     "\r\x1b[K? Name ab\r\n\x1b[K\x1b[31m✗ no\x1b[0m\x1b[1A\x1b[10G",
+			wantRows: 2,
+		},
+		{
 			name:     "clears the error row",
 			f:        frame{lines: []string{"? Name abc"}, cursorCol: 10},
 			prev:     2,

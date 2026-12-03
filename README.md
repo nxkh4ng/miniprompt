@@ -5,10 +5,6 @@
 
 A lightweight Go library for building interactive command-line interfaces.
 
-Prompts are drawn in place and replaced by one final line on submit
-(`✓ Name: Alice`), so a prompt session reads like a form printed into the
-terminal.
-
 ## Install
 
 ```bash
@@ -22,7 +18,7 @@ Requires Go 1.26 or later.
 ### Input
 
 **[Input](examples/input/input.go)** reads one line of text. `Validate` runs on submit;
-an error keeps the prompt open and shows the message below it.
+an error keeps the prompt open and shows the message in red below it.
 
 ```go
 name, err := miniprompt.Input{
