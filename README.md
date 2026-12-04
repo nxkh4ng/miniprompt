@@ -85,6 +85,39 @@ submits.
 ok, err := miniprompt.Confirm{Label: "Continue?", Default: true}.Run()
 ```
 
+## Theme
+
+`Theme` styles the live block of any widget. The zero value keeps the default
+look, so set only the parts you want to change; the final transcript line stays
+plain text.
+
+```go
+theme := miniprompt.Theme{
+	Pending:     miniprompt.Bold + miniprompt.Red,
+	Pointer:     miniprompt.Cyan,
+	Placeholder: miniprompt.Dim,
+	Error:       miniprompt.Color("#ff4672", false),
+}
+
+name, err := miniprompt.Input{
+	Theme:       theme,
+	Label:       "Name",
+	Placeholder: "nxkh4ng",
+}.Run()
+```
+
+| Field                  | Draws                                      | Default |
+| ---------------------- | ------------------------------------------ | ------- |
+| `Pending`              | glyph before the label                     | plain   |
+| `Label`                | header label                               | plain   |
+| `Placeholder`          | hint of an empty Input or Password         | dim     |
+| `Selection`            | selected text in an Input or Password line | reverse |
+| `Pointer`              | indent and marker of the current option    | plain   |
+| `Selected`, `Option`   | current and other list options             | plain   |
+| `Unchecked`, `Checked` | MultiSelect marks                          | plain   |
+| `Error`                | validation footer                          | red     |
+| `NoColor`              | every part plain, ignoring these fields    | false   |
+
 ## Keys
 
 | Widget      | Keys                                                                        |
@@ -101,6 +134,7 @@ ok, err := miniprompt.Confirm{Label: "Continue?", Default: true}.Run()
 - Both streams must be terminals (`ErrNotTerminal`); there is no pipe fallback.
 - Width is measured per rune, so ZWJ emoji and tabs may drift.
 - Labels and glyphs are plain one-line text; ANSI escapes are shown literally.
+  Use `Theme` to colour a prompt.
 - Long labels and final lines are cut to the terminal width; `Run` returns the
   full value. On any error the result is the zero value.
 - No context, signal handler, history, completion, or multi-line input.
