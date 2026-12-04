@@ -24,6 +24,9 @@ import (
 // The zero value has no options and Run returns ErrNoOptions. A multi-select
 // needs at least three terminal rows to show the header and one option.
 type MultiSelect[T any] struct {
+	// Theme selects the style of each part of the prompt.
+	Theme Theme
+
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs
 
@@ -99,6 +102,8 @@ func (m MultiSelect[T]) RunWith(r io.Reader, w io.Writer) ([]T, error) {
 type multiSelectWidget[T any] struct {
 	in       MultiSelect[T]
 	selected int
+	st       styles
+
 	// picked[i] reports whether Options[i] is checked.
 	picked []bool
 }
@@ -107,6 +112,7 @@ type multiSelectWidget[T any] struct {
 func newMultiSelectWidget[T any](in MultiSelect[T]) *multiSelectWidget[T] {
 	return &multiSelectWidget[T]{
 		in:     in,
+		st:     in.Theme.resolve(),
 		picked: make([]bool, len(in.Options)),
 	}
 }
@@ -137,30 +143,41 @@ func (w *multiSelectWidget[T]) view(cols, rows int) frame {
 	lines := make([]string, 0, 1+maxItems)
 	lines = append(
 		lines,
-		prepareLine(
-			headerText(w.in.Glyphs, label),
-			cols,
+		headerLine(
+			w.in.Glyphs,
+			label,
+			w.st,
+			max(cols-1, 0),
 		),
 	)
 
 	for i := offset; i < len(w.in.Options) && len(lines) <= maxItems; i++ {
 		prefix := optionIndent + pad
+		prefixStyle := Style("")
+		textStyle := w.st.option
+
 		if i == w.selected {
 			prefix = optionIndent + pointer
+			prefixStyle = w.st.pointer
+			textStyle = w.st.selected
 		}
 
 		box := unchecked
+		boxStyle := w.st.unchecked
 		if w.picked[i] {
 			box = checked
+			boxStyle = w.st.checked
 		}
 
-		lines = append(
-			lines,
-			prepareLine(
-				prefix+box+fmt.Sprint(w.in.Options[i]),
-				cols,
-			),
-		)
+		lines = append(lines, rowLine(
+			max(cols-1, 0),
+			prefix,
+			box,
+			oneLine(fmt.Sprint(w.in.Options[i])),
+			prefixStyle,
+			boxStyle,
+			textStyle,
+		))
 	}
 
 	cursorRow := 0
@@ -246,6 +263,10 @@ func (w *multiSelectWidget[T]) final(v []T) []string {
 // glyphs returns the leading symbols drawn in each prompt state.
 func (w *multiSelectWidget[T]) glyphs() Glyphs {
 	return w.in.Glyphs
+}
+
+func (w *multiSelectWidget[T]) styles() styles {
+	return w.st
 }
 
 // multiValue formats picked for the transcript: values joined with ", ", or

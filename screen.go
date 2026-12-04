@@ -81,7 +81,7 @@ func (s *screen) draw(f frame, rows int) error {
 		case i < len(f.lines):
 			line = f.lines[i]
 		case f.footerSGR != "":
-			line = f.footerSGR + line + sgrReset
+			line = f.footerSGR.wrap(line)
 		}
 
 		sb.WriteString(line)

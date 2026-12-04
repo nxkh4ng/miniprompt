@@ -23,6 +23,9 @@ import (
 //
 // The zero value is ready to use.
 type Input struct {
+	// Theme selects the style of each part of the prompt.
+	Theme Theme
+
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs
 
@@ -60,10 +63,11 @@ func (in Input) RunWith(r io.Reader, w io.Writer) (string, error) {
 type inputWidget struct {
 	in Input
 	ed editor
+	st styles
 }
 
 func newInputWidget(in Input) *inputWidget {
-	return &inputWidget{in: in}
+	return &inputWidget{in: in, st: in.Theme.resolve()}
 }
 
 // view draws one editing row. Input never paginates, so it ignores rows.
@@ -77,16 +81,14 @@ func (w *inputWidget) view(cols, _ int) frame {
 
 	// The header gives up cells first: on a terminal narrower than minEdit
 	// it disappears entirely and the line uses the whole width.
-	header := cut(
-		headerText(w.in.Glyphs, w.in.Label)+" ",
-		max(cols-minEdit, 0),
-	)
-	prefix := displayWidth(header)
+	header, prefix := headerRow(w.in.Glyphs, w.in.Label, w.st, max(cols-minEdit, 0))
 	avail := cols - prefix
 
 	if len(e.buf) == 0 {
 		if w.in.Placeholder != "" {
-			header += sgrDim + cut(oneLine(w.in.Placeholder), avail) + sgrReset
+			header += w.st.placeholder.wrap(
+				cut(oneLine(w.in.Placeholder), avail),
+			)
 		}
 		return frame{lines: []string{header}, cursorCol: prefix}
 	}
@@ -99,9 +101,7 @@ func (w *inputWidget) view(cols, _ int) frame {
 
 	if s, t := min(max(start, lo), hi), min(max(end, lo), hi); ok && s < t {
 		sb.WriteString(string(e.buf[lo:s]))
-		sb.WriteString(sgrReverse)
-		sb.WriteString(string(e.buf[s:t]))
-		sb.WriteString(sgrReset)
+		sb.WriteString(w.st.selection.wrap(string(e.buf[s:t])))
 		sb.WriteString(string(e.buf[t:hi]))
 	} else {
 		sb.WriteString(string(e.buf[lo:hi]))
@@ -162,6 +162,10 @@ func (w *inputWidget) final(v string) []string {
 
 func (w *inputWidget) glyphs() Glyphs {
 	return w.in.Glyphs
+}
+
+func (w *inputWidget) styles() styles {
+	return w.st
 }
 
 // check runs the optional validator.

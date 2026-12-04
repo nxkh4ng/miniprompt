@@ -30,7 +30,7 @@ func TestGlyphText(t *testing.T) {
 	}
 }
 
-func TestHeaderText(t *testing.T) {
+func TestHeaderLine(t *testing.T) {
 	tests := []struct {
 		name  string
 		g     Glyphs
@@ -47,8 +47,8 @@ func TestHeaderText(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := headerText(tt.g, tt.label); got != tt.want {
-				t.Fatalf("headerText() = %q; want %q", got, tt.want)
+			if got := headerLine(tt.g, tt.label, styles{}, 80); got != tt.want {
+				t.Fatalf("headerLine() = %q; want %q", got, tt.want)
 			}
 		})
 	}

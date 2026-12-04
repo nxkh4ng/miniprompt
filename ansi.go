@@ -18,14 +18,6 @@ const (
 	ansiCursorShow = ansiCSI + "?25h"
 )
 
-// ANSI SGR sequences used by the renderer.
-const (
-	sgrReset   = ansiCSI + "0m"
-	sgrReverse = ansiCSI + "7m"
-	sgrDim     = ansiCSI + "2m"
-	sgrRed     = ansiCSI + "31m"
-)
-
 // isCSIFinal reports whether b may terminate a CSI sequence.
 func isCSIFinal(b byte) bool {
 	return b >= csiFinalMin && b <= csiFinalMax

@@ -21,6 +21,9 @@ import (
 // The zero value has no options and Run returns ErrNoOptions. A select needs
 // at least three terminal rows to show the header and one option.
 type Select[T any] struct {
+	// Theme selects the style of each part of the prompt.
+	Theme Theme
+
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs
 
@@ -73,10 +76,11 @@ func (s Select[T]) RunWith(r io.Reader, w io.Writer) (T, error) {
 type selectWidget[T any] struct {
 	in       Select[T]
 	selected int
+	st       styles
 }
 
 func newSelectWidget[T any](in Select[T]) *selectWidget[T] {
-	return &selectWidget[T]{in: in}
+	return &selectWidget[T]{in: in, st: in.Theme.resolve()}
 }
 
 // view draws the header and the visible options. The viewport is derived from
@@ -104,25 +108,34 @@ func (w *selectWidget[T]) view(cols, rows int) frame {
 	lines := make([]string, 0, 1+maxItems)
 	lines = append(
 		lines,
-		prepareLine(
-			headerText(w.in.Glyphs, label),
-			cols,
+		headerLine(
+			w.in.Glyphs,
+			label,
+			w.st,
+			max(cols-1, 0),
 		),
 	)
 
 	for i := offset; i < len(w.in.Options) && len(lines) <= maxItems; i++ {
 		prefix := optionIndent + pad
+		prefixStyle := Style("")
+		textStyle := w.st.option
+
 		if i == w.selected {
 			prefix = optionIndent + pointer
+			prefixStyle = w.st.pointer
+			textStyle = w.st.selected
 		}
 
-		lines = append(
-			lines,
-			prepareLine(
-				prefix+fmt.Sprint(w.in.Options[i]),
-				cols,
-			),
-		)
+		lines = append(lines, rowLine(
+			max(cols-1, 0),
+			prefix,
+			"",
+			oneLine(fmt.Sprint(w.in.Options[i])),
+			prefixStyle,
+			"",
+			textStyle,
+		))
 	}
 
 	cursorRow := 0
@@ -195,4 +208,8 @@ func (w *selectWidget[T]) final(v T) []string {
 
 func (w *selectWidget[T]) glyphs() Glyphs {
 	return w.in.Glyphs
+}
+
+func (w *selectWidget[T]) styles() styles {
+	return w.st
 }

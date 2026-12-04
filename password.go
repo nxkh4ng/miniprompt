@@ -19,6 +19,9 @@ import (
 //
 // The zero value is ready to use and hides the input.
 type Password struct {
+	// Theme selects the style of each part of the prompt.
+	Theme Theme
+
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs
 
@@ -60,6 +63,7 @@ func (p Password) RunWith(r io.Reader, w io.Writer) (string, error) {
 type passwordWidget struct {
 	in        Password
 	ed        editor
+	st        styles
 	maskText  string
 	maskWidth int
 }
@@ -67,7 +71,7 @@ type passwordWidget struct {
 // newPasswordWidget normalises Mask once, so each redraw costs only the
 // visible cells.
 func newPasswordWidget(in Password) *passwordWidget {
-	w := &passwordWidget{in: in}
+	w := &passwordWidget{in: in, st: in.Theme.resolve()}
 	if in.Mask != 0 {
 		w.maskText = oneLine(string(in.Mask))
 		w.maskWidth = displayWidth(w.maskText)
@@ -79,16 +83,14 @@ func newPasswordWidget(in Password) *passwordWidget {
 func (w *passwordWidget) view(cols, _ int) frame {
 	const minEdit = 5
 
-	header := cut(
-		headerText(w.in.Glyphs, w.in.Label)+" ",
-		max(cols-minEdit, 0),
-	)
-	prefix := displayWidth(header)
+	header, prefix := headerRow(w.in.Glyphs, w.in.Label, w.st, max(cols-minEdit, 0))
 	avail := cols - prefix
 
 	if len(w.ed.buf) == 0 {
 		if w.in.Placeholder != "" {
-			header += sgrDim + cut(oneLine(w.in.Placeholder), avail) + sgrReset
+			header += w.st.placeholder.wrap(
+				cut(oneLine(w.in.Placeholder), avail),
+			)
 		}
 
 		return frame{
@@ -126,7 +128,7 @@ func (w *passwordWidget) view(cols, _ int) frame {
 
 		line += strings.Repeat(w.maskText, s)
 		if s < t {
-			line += sgrReverse + strings.Repeat(w.maskText, t-s) + sgrReset
+			line += w.st.selection.wrap(strings.Repeat(w.maskText, t-s))
 		}
 		line += strings.Repeat(w.maskText, hi-lo-t)
 	} else {
@@ -160,6 +162,10 @@ func (w *passwordWidget) final(s string) []string {
 
 func (w *passwordWidget) glyphs() Glyphs {
 	return w.in.Glyphs
+}
+
+func (w *passwordWidget) styles() styles {
+	return w.st
 }
 
 // transcript returns what the final line shows. It uses only the rune count of

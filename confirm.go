@@ -18,6 +18,9 @@ import (
 //
 // The zero value asks an empty question and defaults to no.
 type Confirm struct {
+	// Theme selects the style of each part of the prompt.
+	Theme Theme
+
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs
 
@@ -50,31 +53,41 @@ func (c Confirm) RunWith(r io.Reader, w io.Writer) (bool, error) {
 
 // confirmWidget adapts Confirm to the widget interface the driver runs.
 type confirmWidget struct {
+	st     styles
 	in     Confirm
 	answer bool
 }
 
 func newConfirmWidget(in Confirm) *confirmWidget {
-	return &confirmWidget{in: in}
+	return &confirmWidget{in: in, st: in.Theme.resolve()}
 }
 
 // view draws one row: the header and the answer hint. Confirm never paginates,
 // so it ignores rows, and the answer is taken on the next key, so the hardware
 // cursor stays hidden like Select's.
 func (w *confirmWidget) view(cols, _ int) frame {
-	line := headerText(w.in.Glyphs, w.in.Label)
-	if w.in.Label != "" {
-		line += " "
-	}
-
 	hint := "(y/N)"
 	if w.in.Default {
 		hint = "(Y/n)"
 	}
-	line += hint
+
+	sep := ""
+	if w.in.Label != "" {
+		sep = " "
+	}
+
+	line := rowLine(
+		max(cols-1, 0),
+		glyphText(w.in.Glyphs.Pending, "?"),
+		oneLine(w.in.Label),
+		sep+hint,
+		w.st.pending,
+		w.st.label,
+		"",
+	)
 
 	return frame{
-		lines:        []string{prepareLine(line, cols)},
+		lines:        []string{line},
 		cursorHidden: true,
 	}
 }
@@ -120,4 +133,8 @@ func (w *confirmWidget) final(v bool) []string {
 // glyphs returns the leading symbols drawn in each prompt state.
 func (w *confirmWidget) glyphs() Glyphs {
 	return w.in.Glyphs
+}
+
+func (w *confirmWidget) styles() styles {
+	return w.st
 }
