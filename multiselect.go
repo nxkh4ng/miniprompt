@@ -35,7 +35,9 @@ type MultiSelect[T any] struct {
 
 	// MaxItems limits how many option rows are visible at once. Zero or a
 	// negative value means automatic: fill the rows the terminal allows. A
-	// value larger than the terminal allows is capped by the terminal.
+	// value larger than the terminal allows is capped by the terminal. The
+	// list scrolls so the current option stays near the middle, with options
+	// visible above and below it.
 	MaxItems int
 
 	// Pointer is the prefix before the current option. It defaults to "> ".
@@ -110,8 +112,9 @@ func newMultiSelectWidget[T any](in MultiSelect[T]) *multiSelectWidget[T] {
 }
 
 // view draws the header and the visible options. The viewport is derived from
-// selected and rows, so view never mutates the widget. The hardware cursor is
-// hidden; the pointer is the only visual cursor.
+// selected and rows, so view never mutates the widget. scrollOffset keeps the
+// selection near the middle, so a scrolled list shows options above and below
+// it. The hardware cursor is hidden; the pointer is the only visual cursor.
 func (w *multiSelectWidget[T]) view(cols, rows int) frame {
 	maxItems := min(
 		max(rows-2, 0),
@@ -121,14 +124,7 @@ func (w *multiSelectWidget[T]) view(cols, rows int) frame {
 		maxItems = min(maxItems, w.in.MaxItems)
 	}
 
-	offset := 0
-	if maxItems > 0 && len(w.in.Options) > maxItems {
-		offset = min(
-			max(w.selected-maxItems+1, 0),
-			len(w.in.Options)-maxItems,
-		)
-	}
-
+	offset := scrollOffset(w.selected, maxItems, len(w.in.Options))
 	pointer := optionPointer(w.in.Pointer, cols)
 	pad := optionPad(pointer)
 	checked, unchecked := w.in.Box.marks()

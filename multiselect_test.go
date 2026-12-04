@@ -403,3 +403,24 @@ func TestMultiSelectFinalCut(t *testing.T) {
 		t.Fatalf("final width = %d; want <= %d", w, defaultCols-1)
 	}
 }
+
+// TestMultiSelectCentredWindow pins the same scroll position for the checkbox
+// layout, which shares scrollOffset with Select.
+func TestMultiSelectCentredWindow(t *testing.T) {
+	w := newMultiSelectWidget(MultiSelect[string]{
+		Label:    "Pick",
+		Options:  []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"},
+		MaxItems: 5,
+	})
+	w.selected = 4
+
+	f := w.view(20, 24)
+
+	want := []string{"? Pick:", "    [ ] c", "    [ ] d", "  > [ ] e", "    [ ] f", "    [ ] g"}
+	if !slices.Equal(f.lines, want) {
+		t.Fatalf("lines = %q; want %q", f.lines, want)
+	}
+	if f.cursorRow != 3 {
+		t.Fatalf("cursorRow = %d; want 3", f.cursorRow)
+	}
+}

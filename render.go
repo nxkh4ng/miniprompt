@@ -164,3 +164,24 @@ func glyphText(g, def string) string {
 		return g + " "
 	}
 }
+
+// scrollOffset returns the index of the first visible option in a window of
+// maxItems rows.
+//
+// The selection keeps at least one row of context above and below while the
+// list is longer than the window, so the block scrolls once the cursor reaches
+// the middle instead of pinning it to the bottom row. The window still stops at
+// the first and last option, so context is only guaranteed in the middle of the
+// list.
+//
+// A window with no rows, or one that already fits every option, starts at 0.
+func scrollOffset(selected, maxItems, total int) int {
+	if maxItems <= 0 || total <= maxItems {
+		return 0
+	}
+
+	return min(
+		max(selected-(maxItems-1)/2, 0),
+		total-maxItems,
+	)
+}

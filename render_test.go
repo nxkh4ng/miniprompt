@@ -239,3 +239,57 @@ func TestFrameCursor(t *testing.T) {
 		t.Fatalf("cursor = %d,%d; want 1,4", f.cursorRow, f.cursorCol)
 	}
 }
+
+func TestScrollOffset(t *testing.T) {
+	tests := []struct {
+		name                      string
+		selected, maxItems, total int
+		want                      int
+	}{
+		{"no items", 0, 5, 0, 0},
+		{"no rows", 3, 0, 9, 0},
+		{"negative rows", 3, -1, 9, 0},
+		{"list fits", 4, 9, 9, 0},
+		{"list shorter than window", 2, 20, 9, 0},
+		{"first option", 0, 5, 9, 0},
+		{"still in the first half", 2, 5, 9, 0},
+		{"centred", 4, 5, 9, 2},
+		{"centred later", 6, 5, 9, 4},
+		{"last window", 8, 5, 9, 4},
+		{"even window", 4, 4, 9, 3},
+		{"single row", 7, 1, 9, 7},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := scrollOffset(tt.selected, tt.maxItems, tt.total)
+			if got != tt.want {
+				t.Fatalf("scrollOffset(%d, %d, %d) = %d; want %d",
+					tt.selected, tt.maxItems, tt.total, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestScrollOffsetKeepsSelectionVisible pins the invariant both widgets rely
+// on: the window never leaves the list and always holds the selection.
+func TestScrollOffsetKeepsSelectionVisible(t *testing.T) {
+	for total := 1; total <= 12; total++ {
+		for maxItems := 1; maxItems <= 12; maxItems++ {
+			rows := min(maxItems, total)
+
+			for selected := range total {
+				offset := scrollOffset(selected, maxItems, total)
+
+				if offset < 0 || offset > total-rows {
+					t.Fatalf("total=%d maxItems=%d selected=%d: offset = %d; want in [0,%d]",
+						total, maxItems, selected, offset, total-rows)
+				}
+				if selected < offset || selected >= offset+rows {
+					t.Fatalf("total=%d maxItems=%d selected=%d: offset = %d hides the selection",
+						total, maxItems, selected, offset)
+				}
+			}
+		}
+	}
+}

@@ -33,10 +33,11 @@
 //
 // Select and MultiSelect draw a header and a scrolling list. Options are
 // formatted with fmt.Sprint, so implement fmt.Stringer for a custom label.
-// MaxItems limits the visible rows, and Pointer changes the marker before the
-// current option. MultiSelect adds a checkbox: Space toggles it, Validate
-// runs on submit with the picked values, and the result holds them in Options
-// order, or nil when nothing is picked.
+// MaxItems limits the visible rows, and the list scrolls so the current option
+// stays near the middle with a row of context above and below. Pointer changes
+// the marker before the current option. MultiSelect adds a checkbox: Space
+// toggles it, Validate runs on submit with the picked values, and the result
+// holds them in Options order, or nil when nothing is picked.
 //
 // Confirm draws one row: the pending glyph, Label as written, and a hint such
 // as "(y/N)" whose capital letter marks Default. Pressing y or n submits at

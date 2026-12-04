@@ -393,3 +393,54 @@ func TestSelectPointer(t *testing.T) {
 		})
 	}
 }
+
+// TestSelectCentredWindow pins the scroll position: the selection keeps one row
+// of context above and below while the list is longer than the block.
+func TestSelectCentredWindow(t *testing.T) {
+	sel := Select[string]{
+		Label:    "Pick",
+		Options:  []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"},
+		MaxItems: 5,
+	}
+
+	tests := []struct {
+		name     string
+		selected int
+		want     []string
+		wantRow  int
+	}{
+		{
+			name:     "top",
+			selected: 0,
+			want:     []string{"? Pick:", "  > a", "    b", "    c", "    d", "    e"},
+			wantRow:  1,
+		},
+		{
+			name:     "centred",
+			selected: 4,
+			want:     []string{"? Pick:", "    c", "    d", "  > e", "    f", "    g"},
+			wantRow:  3,
+		},
+		{
+			name:     "bottom",
+			selected: 8,
+			want:     []string{"? Pick:", "    e", "    f", "    g", "    h", "  > i"},
+			wantRow:  5,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newSelectWidget(sel)
+			w.selected = tt.selected
+
+			f := w.view(20, 24)
+			if !slices.Equal(f.lines, tt.want) {
+				t.Fatalf("lines = %q; want %q", f.lines, tt.want)
+			}
+			if f.cursorRow != tt.wantRow {
+				t.Fatalf("cursorRow = %d; want %d", f.cursorRow, tt.wantRow)
+			}
+		})
+	}
+}
