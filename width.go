@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // displayWidth returns how many terminal cells s occupies.
@@ -12,10 +13,27 @@ import (
 // Width is summed per rune, so two limits follow: a ZWJ emoji sequence such
 // as "👨‍👩‍👧" reports 6 cells where a terminal draws 2, and a tab reports 0.
 // Callers never pass tabs, but a tab in a label will misplace the cursor.
+//
+// ASCII is decided from the byte alone: printable bytes are one cell and
+// control bytes are none, so the Unicode tables are never searched for them.
+// That matters because every drawn line pays for its width.
 func displayWidth(s string) int {
 	n := 0
-	for _, r := range s {
+
+	for i := 0; i < len(s); {
+		// ASCII decides its own width: printable bytes take one cell, C0
+		// control and DEL take none.
+		if c := s[i]; c < utf8.RuneSelf {
+			if c >= ' ' && c < 0x7f {
+				n++
+			}
+			i++
+			continue
+		}
+
+		r, size := utf8.DecodeRuneInString(s[i:])
 		n += runeWidth(r)
+		i += size
 	}
 
 	return n

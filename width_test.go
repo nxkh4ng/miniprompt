@@ -70,6 +70,10 @@ func TestDisplayWidth(t *testing.T) {
 		{"flag pair", "🇻🇳", 2},
 		{"zwj sequence is per rune", "👨‍👩‍👧", 6}, // terminal draws 2; documented limit
 		{"tab is zero", "\t", 0},                 // documented limit
+		{"controls take no cell", "a\tb\nc", 3},
+		{"del takes no cell", "a\x7fb", 2},
+		{"printable boundaries", "\x1f \x7e\x7f", 2},
+		{"mixed ascii and wide", "a日b", 4},
 	}
 
 	for _, tt := range tests {
