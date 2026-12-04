@@ -424,3 +424,11 @@ func TestMultiSelectCentredWindow(t *testing.T) {
 		t.Fatalf("cursorRow = %d; want 3", f.cursorRow)
 	}
 }
+
+// TestMultiSelectSubmitNoOptions pins the defensive check: a widget built
+// without options returns ErrNoOptions instead of panicking.
+func TestMultiSelectSubmitNoOptions(t *testing.T) {
+	if _, err := newMultiSelectWidget(MultiSelect[string]{}).submit(); !errors.Is(err, ErrNoOptions) {
+		t.Fatalf("err = %v; want ErrNoOptions", err)
+	}
+}

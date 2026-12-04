@@ -4,6 +4,7 @@ package miniprompt
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -315,4 +316,162 @@ func TestInputPTYReadError(t *testing.T) {
 	}
 
 	s.out.waitFor(t, pasteDisable)
+}
+
+// TestTerminalSizeZeroPTY pins the per-dimension fallback: a terminal that
+// reports no size still gives the defaults.
+func TestTerminalSizeZeroPTY(t *testing.T) {
+	master, slave := openPTYPair(t)
+
+	if err := pty.Setsize(master, &pty.Winsize{}); err != nil {
+		t.Fatalf("setsize: %v", err)
+	}
+
+	cols, rows := terminalSize(slave)
+	if cols != defaultCols || rows != defaultRows {
+		t.Fatalf("terminalSize = %d, %d; want %d, %d",
+			cols, rows, defaultCols, defaultRows)
+	}
+}
+
+// TestLiveSessionPasteWriteError pins the write-error path of the paste switch:
+// a terminal that rejects the write makes liveSession return before the prompt.
+func TestLiveSessionPasteWriteError(t *testing.T) {
+	full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+	if err != nil {
+		t.Skipf("/dev/full unavailable: %v", err)
+	}
+	defer func() {
+		_ = full.Close()
+	}()
+
+	_, slave := openPTYPair(t)
+
+	if _, err := liveSession(slave, full, newInputWidget(Input{})); err == nil {
+		t.Fatal("liveSession(full) = nil; want a write error")
+	}
+}
+
+// TestRunOnStdio drives the Run methods, which read os.Stdin and os.Stdout, on
+// a real terminal with those files swapped for the duration of the call.
+func TestRunOnStdio(t *testing.T) {
+	tests := []struct {
+		name  string
+		frame string
+		keys  string
+		want  string
+		run   func() (string, error)
+	}{
+		{
+			name:  "input",
+			frame: "? Name",
+			keys:  "Alice\r",
+			want:  "Alice",
+			run: func() (string, error) {
+				return (Input{Label: "Name"}).Run()
+			},
+		},
+		{
+			name:  "password",
+			frame: "Password",
+			keys:  "s3cr3t\r",
+			want:  "s3cr3t",
+			run: func() (string, error) {
+				return (Password{Label: "Password", Mask: '*', Theme: Theme{Pending: Bold}}).Run()
+			},
+		},
+		{
+			name:  "confirm",
+			frame: "? Continue?",
+			keys:  "y",
+			want:  "true",
+			run: func() (string, error) {
+				v, err := (Confirm{Label: "Continue?"}).Run()
+				return fmt.Sprint(v), err
+			},
+		},
+		{
+			name:  "select",
+			frame: "? City:",
+			keys:  "\r",
+			want:  "HCM",
+			run: func() (string, error) {
+				return (Select[string]{Label: "City", Options: []string{"HCM"}}).Run()
+			},
+		},
+		{
+			name:  "multiselect",
+			frame: "? Music:",
+			keys:  " \r",
+			want:  "Pop",
+			run: func() (string, error) {
+				v, err := (MultiSelect[string]{Label: "Music", Options: []string{"Pop"}}).Run()
+				return strings.Join(v, ","), err
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			master, slave := openPTYPair(t)
+
+			if err := pty.Setsize(master, &pty.Winsize{Rows: 24, Cols: 80}); err != nil {
+				t.Fatalf("setsize: %v", err)
+			}
+
+			out := newRecorder()
+			readDone := make(chan struct{})
+			go func() {
+				defer close(readDone)
+				_, _ = io.Copy(out, master)
+			}()
+
+			oldIn, oldOut := os.Stdin, os.Stdout
+			os.Stdin, os.Stdout = slave, slave
+			restore := func() {
+				os.Stdin, os.Stdout = oldIn, oldOut
+			}
+			defer restore()
+
+			done := make(chan struct{})
+			var got string
+			var runErr error
+			go func() {
+				defer close(done)
+				got, runErr = tt.run()
+			}()
+
+			out.waitFor(t, tt.frame)
+
+			if _, err := io.WriteString(master, tt.keys); err != nil {
+				t.Fatalf("write to pty: %v", err)
+			}
+
+			select {
+			case <-done:
+			case <-time.After(ptyWait):
+				t.Fatalf("prompt did not return; output:\n%s", out.String())
+			}
+
+			restore()
+
+			if runErr != nil {
+				t.Fatalf("Run = %v; want nil", runErr)
+			}
+			if got != tt.want {
+				t.Fatalf("Run = %q; want %q", got, tt.want)
+			}
+
+			out.waitFor(t, "✓")
+
+			_ = master.Close()
+			_ = slave.Close()
+
+			select {
+			case <-readDone:
+			case <-time.After(ptyWait):
+				t.Fatal("pty reader did not stop")
+			}
+		})
+	}
 }

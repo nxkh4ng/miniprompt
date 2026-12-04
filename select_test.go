@@ -444,3 +444,41 @@ func TestSelectCentredWindow(t *testing.T) {
 		})
 	}
 }
+
+// TestSelectHandleUp pins the move back from a later option.
+func TestSelectHandleUp(t *testing.T) {
+	w := newSelectWidget(Select[string]{Label: "City", Options: []string{"a", "b"}})
+	w.selected = 1
+
+	if got := w.handle(event{kind: evUp}); got != actRedraw {
+		t.Fatalf("action = %v; want %v", got, actRedraw)
+	}
+	if w.selected != 0 {
+		t.Fatalf("selected = %d; want 0", w.selected)
+	}
+}
+
+// TestSelectSubmitGuards pins the defensive checks: a widget built without
+// options, or with a selection outside the list, returns ErrNoOptions instead
+// of panicking.
+func TestSelectSubmitGuards(t *testing.T) {
+	t.Run("no options", func(t *testing.T) {
+		if _, err := newSelectWidget(Select[string]{}).submit(); !errors.Is(err, ErrNoOptions) {
+			t.Fatalf("err = %v; want ErrNoOptions", err)
+		}
+	})
+
+	t.Run("selection out of range", func(t *testing.T) {
+		w := newSelectWidget(Select[string]{Options: []string{"a"}})
+
+		w.selected = 1
+		if _, err := w.submit(); !errors.Is(err, ErrNoOptions) {
+			t.Fatalf("selected=1: err = %v; want ErrNoOptions", err)
+		}
+
+		w.selected = -1
+		if _, err := w.submit(); !errors.Is(err, ErrNoOptions) {
+			t.Fatalf("selected=-1: err = %v; want ErrNoOptions", err)
+		}
+	})
+}
