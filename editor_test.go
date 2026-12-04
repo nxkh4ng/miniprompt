@@ -366,3 +366,35 @@ func FuzzEditorOps(f *testing.F) {
 		}
 	})
 }
+
+// TestEditorSelectionBackwards pins the case where the cursor sits before the
+// anchor, which a backwards drag produces.
+func TestEditorSelectionBackwards(t *testing.T) {
+	e := &editor{}
+	e.insertText("abcd")
+	e.cursor, e.anchor = 1, 3
+
+	start, end, ok := e.selection()
+	if !ok || start != 1 || end != 3 {
+		t.Fatalf("selection = %d, %d, %v; want 1, 3, true", start, end, ok)
+	}
+}
+
+// TestEditorRightAndFallback pins the right arrow through handle and the
+// lineHandle fallback for a key that edits nothing and does not submit.
+func TestEditorRightAndFallback(t *testing.T) {
+	e := &editor{}
+	e.insertText("ab")
+	e.cursor, e.anchor = 0, 0
+
+	if !e.handle(event{kind: evRight}) {
+		t.Fatal("handle(right) = false; want true")
+	}
+	if e.cursor != 1 {
+		t.Fatalf("cursor = %d; want 1", e.cursor)
+	}
+
+	if got := lineHandle(&editor{}, event{kind: evTab}); got != actRedraw {
+		t.Fatalf("lineHandle(tab) = %v; want %v", got, actRedraw)
+	}
+}

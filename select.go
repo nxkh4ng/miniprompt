@@ -21,6 +21,9 @@ import (
 // The zero value has no options and Run returns ErrNoOptions. A select needs
 // at least three terminal rows to show the header and one option.
 type Select[T any] struct {
+	// Theme selects the style of each part of the prompt.
+	Theme Theme
+
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs
 
@@ -33,7 +36,9 @@ type Select[T any] struct {
 
 	// MaxItems limits how many option rows are visible at once. Zero or a
 	// negative value means automatic: fill the rows the terminal allows. A
-	// value larger than the terminal allows is capped by the terminal.
+	// value larger than the terminal allows is capped by the terminal. The
+	// list scrolls so the selected option stays near the middle, with options
+	// visible above and below it.
 	MaxItems int
 
 	// Pointer is the prefix before the selected option. It defaults to "> ".
@@ -71,15 +76,17 @@ func (s Select[T]) RunWith(r io.Reader, w io.Writer) (T, error) {
 type selectWidget[T any] struct {
 	in       Select[T]
 	selected int
+	st       styles
 }
 
 func newSelectWidget[T any](in Select[T]) *selectWidget[T] {
-	return &selectWidget[T]{in: in}
+	return &selectWidget[T]{in: in, st: in.Theme.resolve()}
 }
 
 // view draws the header and the visible options. The viewport is derived from
-// selected and rows, so view never mutates the widget. The hardware cursor is
-// hidden; the pointer is the only visual cursor.
+// selected and rows, so view never mutates the widget. scrollOffset keeps the
+// selection near the middle, so a scrolled list shows options above and below
+// it. The hardware cursor is hidden; the pointer is the only visual cursor.
 func (w *selectWidget[T]) view(cols, rows int) frame {
 	maxItems := min(
 		max(rows-2, 0),
@@ -89,14 +96,7 @@ func (w *selectWidget[T]) view(cols, rows int) frame {
 		maxItems = min(maxItems, w.in.MaxItems)
 	}
 
-	offset := 0
-	if maxItems > 0 && len(w.in.Options) > maxItems {
-		offset = min(
-			max(w.selected-maxItems+1, 0),
-			len(w.in.Options)-maxItems,
-		)
-	}
-
+	offset := scrollOffset(w.selected, maxItems, len(w.in.Options))
 	pointer := optionPointer(w.in.Pointer, cols)
 	pad := optionPad(pointer)
 
@@ -108,25 +108,34 @@ func (w *selectWidget[T]) view(cols, rows int) frame {
 	lines := make([]string, 0, 1+maxItems)
 	lines = append(
 		lines,
-		prepareLine(
-			headerText(w.in.Glyphs, label),
-			cols,
+		headerLine(
+			w.in.Glyphs,
+			label,
+			w.st,
+			max(cols-1, 0),
 		),
 	)
 
 	for i := offset; i < len(w.in.Options) && len(lines) <= maxItems; i++ {
 		prefix := optionIndent + pad
+		prefixStyle := Style("")
+		textStyle := w.st.option
+
 		if i == w.selected {
 			prefix = optionIndent + pointer
+			prefixStyle = w.st.pointer
+			textStyle = w.st.selected
 		}
 
-		lines = append(
-			lines,
-			prepareLine(
-				prefix+fmt.Sprint(w.in.Options[i]),
-				cols,
-			),
-		)
+		lines = append(lines, rowLine(
+			max(cols-1, 0),
+			prefix,
+			"",
+			oneLine(fmt.Sprint(w.in.Options[i])),
+			prefixStyle,
+			"",
+			textStyle,
+		))
 	}
 
 	cursorRow := 0
@@ -199,4 +208,8 @@ func (w *selectWidget[T]) final(v T) []string {
 
 func (w *selectWidget[T]) glyphs() Glyphs {
 	return w.in.Glyphs
+}
+
+func (w *selectWidget[T]) styles() styles {
+	return w.st
 }

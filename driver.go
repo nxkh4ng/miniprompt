@@ -48,6 +48,9 @@ type widget[T any] interface {
 
 	// glyphs returns the leading symbols drawn in each prompt state.
 	glyphs() Glyphs
+
+	// styles returns the resolved theme the widget draws with.
+	styles() styles
 }
 
 // run reads keys, applies them to wd and redraws until submit or cancel.
@@ -110,7 +113,7 @@ func runWithSize[T any](wd widget[T], r io.Reader, w io.Writer, size func() (int
 				if verr != nil {
 					f := wd.view(cols, rows)
 					f.footer = failText(wd.glyphs(), verr)
-					f.footerSGR = sgrRed
+					f.footerSGR = wd.styles().err
 
 					// prepareFrame flattens and cuts the footer to cols-1,
 					// leaving the last cell empty so it cannot trigger a

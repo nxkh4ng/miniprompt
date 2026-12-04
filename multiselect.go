@@ -24,6 +24,9 @@ import (
 // The zero value has no options and Run returns ErrNoOptions. A multi-select
 // needs at least three terminal rows to show the header and one option.
 type MultiSelect[T any] struct {
+	// Theme selects the style of each part of the prompt.
+	Theme Theme
+
 	// Glyphs customise the pending, done and fail symbols.
 	Glyphs Glyphs
 
@@ -35,7 +38,9 @@ type MultiSelect[T any] struct {
 
 	// MaxItems limits how many option rows are visible at once. Zero or a
 	// negative value means automatic: fill the rows the terminal allows. A
-	// value larger than the terminal allows is capped by the terminal.
+	// value larger than the terminal allows is capped by the terminal. The
+	// list scrolls so the current option stays near the middle, with options
+	// visible above and below it.
 	MaxItems int
 
 	// Pointer is the prefix before the current option. It defaults to "> ".
@@ -97,6 +102,8 @@ func (m MultiSelect[T]) RunWith(r io.Reader, w io.Writer) ([]T, error) {
 type multiSelectWidget[T any] struct {
 	in       MultiSelect[T]
 	selected int
+	st       styles
+
 	// picked[i] reports whether Options[i] is checked.
 	picked []bool
 }
@@ -105,13 +112,15 @@ type multiSelectWidget[T any] struct {
 func newMultiSelectWidget[T any](in MultiSelect[T]) *multiSelectWidget[T] {
 	return &multiSelectWidget[T]{
 		in:     in,
+		st:     in.Theme.resolve(),
 		picked: make([]bool, len(in.Options)),
 	}
 }
 
 // view draws the header and the visible options. The viewport is derived from
-// selected and rows, so view never mutates the widget. The hardware cursor is
-// hidden; the pointer is the only visual cursor.
+// selected and rows, so view never mutates the widget. scrollOffset keeps the
+// selection near the middle, so a scrolled list shows options above and below
+// it. The hardware cursor is hidden; the pointer is the only visual cursor.
 func (w *multiSelectWidget[T]) view(cols, rows int) frame {
 	maxItems := min(
 		max(rows-2, 0),
@@ -121,14 +130,7 @@ func (w *multiSelectWidget[T]) view(cols, rows int) frame {
 		maxItems = min(maxItems, w.in.MaxItems)
 	}
 
-	offset := 0
-	if maxItems > 0 && len(w.in.Options) > maxItems {
-		offset = min(
-			max(w.selected-maxItems+1, 0),
-			len(w.in.Options)-maxItems,
-		)
-	}
-
+	offset := scrollOffset(w.selected, maxItems, len(w.in.Options))
 	pointer := optionPointer(w.in.Pointer, cols)
 	pad := optionPad(pointer)
 	checked, unchecked := w.in.Box.marks()
@@ -141,30 +143,41 @@ func (w *multiSelectWidget[T]) view(cols, rows int) frame {
 	lines := make([]string, 0, 1+maxItems)
 	lines = append(
 		lines,
-		prepareLine(
-			headerText(w.in.Glyphs, label),
-			cols,
+		headerLine(
+			w.in.Glyphs,
+			label,
+			w.st,
+			max(cols-1, 0),
 		),
 	)
 
 	for i := offset; i < len(w.in.Options) && len(lines) <= maxItems; i++ {
 		prefix := optionIndent + pad
+		prefixStyle := Style("")
+		textStyle := w.st.option
+
 		if i == w.selected {
 			prefix = optionIndent + pointer
+			prefixStyle = w.st.pointer
+			textStyle = w.st.selected
 		}
 
 		box := unchecked
+		boxStyle := w.st.unchecked
 		if w.picked[i] {
 			box = checked
+			boxStyle = w.st.checked
 		}
 
-		lines = append(
-			lines,
-			prepareLine(
-				prefix+box+fmt.Sprint(w.in.Options[i]),
-				cols,
-			),
-		)
+		lines = append(lines, rowLine(
+			max(cols-1, 0),
+			prefix,
+			box,
+			oneLine(fmt.Sprint(w.in.Options[i])),
+			prefixStyle,
+			boxStyle,
+			textStyle,
+		))
 	}
 
 	cursorRow := 0
@@ -250,6 +263,10 @@ func (w *multiSelectWidget[T]) final(v []T) []string {
 // glyphs returns the leading symbols drawn in each prompt state.
 func (w *multiSelectWidget[T]) glyphs() Glyphs {
 	return w.in.Glyphs
+}
+
+func (w *multiSelectWidget[T]) styles() styles {
+	return w.st
 }
 
 // multiValue formats picked for the transcript: values joined with ", ", or

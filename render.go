@@ -31,16 +31,16 @@ type Glyphs struct {
 // cursorCol are 0-based: cursorRow indexes lines, cursorCol is a cell in that
 // row. cursorHidden hides the hardware cursor while the frame is shown.
 // footer, when not empty, is drawn on one plain-text row below lines;
-// prepareFrame flattens and cuts it to width. footerSGR, when not empty,
-// wraps that row in a color: screen.draw adds it after the footer is prepared,
-// so styling never affects the width.
+// prepareFrame flattens and cuts it to width. footerSGR, when not empty, is the
+// style screen.draw wraps that row in after the footer is prepared, so styling
+// never affects the width.
 type frame struct {
 	lines        []string
 	cursorRow    int
 	cursorCol    int
 	cursorHidden bool
 	footer       string
-	footerSGR    string
+	footerSGR    Style
 }
 
 // rows reports how many screen rows the frame occupies, at least one.
@@ -84,12 +84,61 @@ func prepareFinal(lines []string, cols int) []string {
 	return out
 }
 
-// headerText renders the first line shared by every prompt:
-// the pending glyph followed by the label, flattened to one line.
+// rowText cuts a, b and c together to limit cells and returns the part of each
+// that survives. Cutting them as one string keeps the plain layout: the first
+// rune that does not fit ends the row, and the byte offsets show where each
+// part stops, so each part can be wrapped in its own Style afterwards.
 //
-// It has no trailing space, so a widget decides whether its content needs one.
-func headerText(g Glyphs, label string) string {
-	return glyphText(g.Pending, "?") + oneLine(label)
+// The parts must be plain text: cut measures cells, and an SGR sequence would
+// be counted as cells.
+func rowText(limit int, a, b, c string) (pa, pb, pc string) {
+	s := cut(a+b+c, limit)
+
+	pa = s[:min(len(a), len(s))]
+	s = s[len(pa):]
+	pb = s[:min(len(b), len(s))]
+	pc = s[len(pb):]
+
+	return pa, pb, pc
+}
+
+// rowLine renders one row from three plain parts with one Style each. The parts
+// are cut to limit cells first, so a style never changes the layout. When no
+// part is styled, which is the default, the row is cut as one string and no
+// part is wrapped.
+func rowLine(limit int, a, b, c string, sa, sb, sc Style) string {
+	if sa == "" && sb == "" && sc == "" {
+		return cut(a+b+c, limit)
+	}
+
+	pa, pb, pc := rowText(limit, a, b, c)
+
+	return sa.wrap(pa) + sb.wrap(pb) + sc.wrap(pc)
+}
+
+// headerLine renders the header shared by every prompt, cut to limit cells,
+// with the glyph and the label in their own styles.
+func headerLine(g Glyphs, label string, st styles, limit int) string {
+	return rowLine(limit, glyphText(g.Pending, "?"), oneLine(label), "", st.pending, st.label, "")
+}
+
+// headerRow renders the header row Input and Password share: the glyph, the
+// label and the space before the line, cut to limit cells. It returns the row
+// and its width in cells, because a styled row cannot be measured with
+// displayWidth.
+func headerRow(g Glyphs, label string, st styles, limit int) (header string, width int) {
+	glyph := glyphText(g.Pending, "?")
+	label = oneLine(label)
+
+	if st.pending == "" && st.label == "" {
+		header = cut(glyph+label+" ", limit)
+		return header, displayWidth(header)
+	}
+
+	pg, pl, ps := rowText(limit, glyph, label, " ")
+	header = st.pending.wrap(pg) + st.label.wrap(pl) + ps
+
+	return header, displayWidth(pg) + displayWidth(pl) + displayWidth(ps)
 }
 
 // doneText renders the final line left in the transcript after a submit.
@@ -163,4 +212,25 @@ func glyphText(g, def string) string {
 	default:
 		return g + " "
 	}
+}
+
+// scrollOffset returns the index of the first visible option in a window of
+// maxItems rows.
+//
+// The selection keeps at least one row of context above and below while the
+// list is longer than the window, so the block scrolls once the cursor reaches
+// the middle instead of pinning it to the bottom row. The window still stops at
+// the first and last option, so context is only guaranteed in the middle of the
+// list.
+//
+// A window with no rows, or one that already fits every option, starts at 0.
+func scrollOffset(selected, maxItems, total int) int {
+	if maxItems <= 0 || total <= maxItems {
+		return 0
+	}
+
+	return min(
+		max(selected-(maxItems-1)/2, 0),
+		total-maxItems,
+	)
 }

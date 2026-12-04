@@ -8,15 +8,16 @@ import (
 )
 
 func main() {
+	cities := []string{
+		"Ha Noi", "Hai Phong", "Hue",
+		"Da Nang", "Quy Nhon",
+		"Dong Nai", "HCM", "Ca Mau",
+	}
+
 	_, err := miniprompt.Select[string]{
-		Label: "City",
-		Options: []string{
-			"HCM",
-			"Ha Noi",
-			"Da Nang",
-			"Hai Phong",
-			"Quy Nhon",
-		},
+		Label:    "City",
+		MaxItems: 5,
+		Options:  cities,
 	}.Run()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

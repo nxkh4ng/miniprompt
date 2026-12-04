@@ -40,7 +40,7 @@ func TestScreenDraw(t *testing.T) {
 		},
 		{
 			name:     "red footer",
-			f:        frame{lines: []string{"? Name ab"}, footer: "✗ no", footerSGR: sgrRed, cursorCol: 9},
+			f:        frame{lines: []string{"? Name ab"}, footer: "✗ no", footerSGR: Red, cursorCol: 9},
 			prev:     1,
 			want:     "\r\x1b[K? Name ab\r\n\x1b[K\x1b[31m✗ no\x1b[0m\x1b[1A\x1b[10G",
 			wantRows: 2,
@@ -752,4 +752,25 @@ func (v *virtualTerm) grid() []string {
 	}
 
 	return lines
+}
+
+// TestScreenDrawShowsCursorAgain pins the draw path that re-shows the hardware
+// cursor after a frame hid it.
+func TestScreenDrawShowsCursorAgain(t *testing.T) {
+	var out strings.Builder
+	s := &screen{w: &out}
+
+	if err := s.draw(frame{lines: []string{"a"}, cursorHidden: true}, 24); err != nil {
+		t.Fatalf("draw hidden = %v; want nil", err)
+	}
+
+	out.Reset()
+
+	if err := s.draw(frame{lines: []string{"a"}}, 24); err != nil {
+		t.Fatalf("draw shown = %v; want nil", err)
+	}
+
+	if !strings.Contains(out.String(), ansiCursorShow) {
+		t.Fatalf("draw = %q; want it to show the cursor", out.String())
+	}
 }

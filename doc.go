@@ -33,10 +33,11 @@
 //
 // Select and MultiSelect draw a header and a scrolling list. Options are
 // formatted with fmt.Sprint, so implement fmt.Stringer for a custom label.
-// MaxItems limits the visible rows, and Pointer changes the marker before the
-// current option. MultiSelect adds a checkbox: Space toggles it, Validate
-// runs on submit with the picked values, and the result holds them in Options
-// order, or nil when nothing is picked.
+// MaxItems limits the visible rows, and the list scrolls so the current option
+// stays near the middle with a row of context above and below. Pointer changes
+// the marker before the current option. MultiSelect adds a checkbox: Space
+// toggles it, Validate runs on submit with the picked values, and the result
+// holds them in Options order, or nil when nothing is picked.
 //
 // Confirm draws one row: the pending glyph, Label as written, and a hint such
 // as "(y/N)" whose capital letter marks Default. Pressing y or n submits at
@@ -60,6 +61,29 @@
 // space hides the symbol, and any other value is drawn followed by one space.
 // Glyphs do not replace a widget's own symbols, such as the Select pointer or
 // the MultiSelect checkbox.
+//
+// # Theme
+//
+// Theme selects the style of each part of a prompt: the pending glyph, the
+// label, a placeholder, a selection, the pointer and options of a list, the
+// checkboxes and the validation footer. The zero value keeps the default look
+// and NoColor draws every part plain. A field left empty keeps its default, so
+// a prompt only spells out the parts it wants to change:
+//
+//	theme := miniprompt.Theme{
+//		Pending: miniprompt.Bold + miniprompt.Red,
+//		Pointer: miniprompt.Cyan,
+//	}
+//
+// Styles are ANSI SGR sequences: the terminal colours Black, Red, Green,
+// Yellow, Blue, Purple, Cyan, White and their Bright variants, the attributes
+// Bold, Dim, Italic, Underline and Reverse, and the truecolours Color and
+// RgbColor build. A terminal colour follows the terminal theme, a truecolour is
+// fixed, and Color(Red, true) paints a background. An unknown colour draws
+// nothing, like an empty field. Each row is cut to the terminal width before a
+// style is applied, so a style never moves the cursor, and only SGR sequences
+// survive: an escape that would clear a row or move the cursor is dropped when
+// the prompt starts. The final transcript line is always plain text.
 //
 // # Keys
 //
@@ -99,5 +123,5 @@
 // # Concurrency
 //
 // A prompt owns its terminal while it runs, so run one prompt at a time. The
-// package holds no global state.
+// package holds no mutable runtime state.
 package miniprompt

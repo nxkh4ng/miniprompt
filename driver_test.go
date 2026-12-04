@@ -54,6 +54,8 @@ func (f *fakeWidget) final(string) []string { return f.done }
 
 func (f *fakeWidget) glyphs() Glyphs { return f.g }
 
+func (f *fakeWidget) styles() styles { return Theme{}.resolve() }
+
 func TestRunSubmit(t *testing.T) {
 	f := &fakeWidget{
 		lines:   []string{"? Name"},
@@ -462,5 +464,22 @@ func sizeSeq(vt *virtualTerm, sizes [][2]int) func() (int, int) {
 		}
 
 		return s[0], s[1]
+	}
+}
+
+// TestRunCancelFooterDrawError pins that a write failure while redrawing the
+// body after a rejected submit returns the error instead of dropping it.
+func TestRunCancelFooterDrawError(t *testing.T) {
+	boom := errors.New("boom")
+	f := &fakeWidget{
+		lines:   []string{"? Name"},
+		actions: []action{actSubmit, actCancel},
+		verr:    errors.New("no"),
+	}
+
+	// The initial draw and the footer draw succeed; the cancel redraw fails.
+	_, err := run(f, strings.NewReader("\r\x03"), failAfter(2, boom))
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v; want boom", err)
 	}
 }

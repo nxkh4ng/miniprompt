@@ -8,9 +8,10 @@ import (
 )
 
 // passwordHeader is the header the tests expect for the "Password" label: the
-// pending glyph, the label, and the space view adds before the line.
+// pending glyph, the label, and the space view adds before the line. The limit
+// is wide enough that the header is never cut.
 func passwordHeader() string {
-	return headerText(Glyphs{}, "Password") + " "
+	return headerLine(Glyphs{}, "Password", styles{}, defaultCols) + " "
 }
 
 func passwordPrefix() int {
