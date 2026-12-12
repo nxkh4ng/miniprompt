@@ -5,6 +5,17 @@
 
 A lightweight Go library for building interactive command-line interfaces.
 
+## Features
+
+- Five widgets: `Input`, `Password`, `Select`, `MultiSelect`, `Confirm`.
+- Zero value works; no constructor and no config object to learn.
+- One runtime dependency (`x/term`), no cgo, no background goroutine: about
+  90 KB added to a stripped binary.
+- `Theme` and custom `Glyphs` style the live prompt; the final transcript line
+  stays plain text and secrets are never printed.
+- Terminal-only by design: both streams must be a terminal, so scripts and CI
+  get `ErrNotTerminal` instead of a silent empty answer.
+
 ## Install
 
 ```bash
@@ -16,6 +27,8 @@ Requires Go 1.26 or later.
 ## Widgets
 
 ### Input
+
+![Input](./assets/input.gif)
 
 **[Input](examples/input/input.go)** reads one line of text. `Validate` runs on submit;
 an error keeps the prompt open and shows the message in red below it.
@@ -34,6 +47,8 @@ name, err := miniprompt.Input{
 ```
 
 ### Password
+
+![Password](./assets/password.gif)
 
 **[Password](examples/password/password.go)** reads one line without showing it.
 `Mask` is drawn once per typed rune; its zero value hides the input like `sudo`
@@ -54,6 +69,8 @@ secret, err := miniprompt.Password{
 
 ### Select
 
+![Select](./assets/select.gif)
+
 **[Select](examples/select/select.go)** chooses one value. Options are formatted with
 `fmt.Sprint`, so implement `fmt.Stringer` for a custom label.
 
@@ -65,6 +82,8 @@ city, err := miniprompt.Select[string]{
 ```
 
 ### MultiSelect
+
+![MultiSelect](./assets/multiselect.gif)
 
 **[MultiSelect](examples/multiselect/multiselect.go)** chooses any number of values, returned
 in `Options` order.
@@ -78,6 +97,8 @@ genres, err := miniprompt.MultiSelect[string]{
 
 ### Confirm
 
+![Confirm](./assets/confirm.gif)
+
 **[Confirm](examples/confirm/confirm.go)** asks yes or no. `Default` is the answer Enter
 submits.
 
@@ -86,6 +107,8 @@ ok, err := miniprompt.Confirm{Label: "Continue?", Default: true}.Run()
 ```
 
 ## Theme
+
+![Theme](./assets/theme.gif)
 
 `Theme` styles the live block of any widget. The zero value keeps the default
 look, so set only the parts you want to change; the final transcript line stays
